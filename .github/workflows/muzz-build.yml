@@ -21,6 +21,16 @@ jobs:
           distribution: temurin
       - uses: gradle/actions/setup-gradle@v5
       - run: chmod +x gradlew
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: muzz-debug-keystore-v1
+      - name: Buat kunci debug
+        run: |
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
       - run: ./gradlew --console=plain assembleFossDebug
         env:
           METROLIST_APPLICATION_ID: com.aizulramdn27.muzz

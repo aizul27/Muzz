@@ -1,4 +1,5 @@
 /**
+ * Modified for Muzz by aizulramdn27, December 2026
  * Metrolist Project (C) 2026
  * Licensed under GPL-3.0 | See git history for contributors
  *
@@ -383,8 +384,12 @@ private fun NewMiniPlayer(
                     .height(64.dp)
                     .offset { IntOffset(offsetXAnimatable.value.roundToInt(), 0) }
                     .clip(RoundedCornerShape(32.dp))
-                    .background(color = backgroundColor)
-                    .border(1.dp, outlineColor.copy(alpha = 0.3f), RoundedCornerShape(32.dp))
+                    .background(color = backgroundColor.copy(alpha = 0.85f))
+                    .border(
+                        1.5.dp,
+                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.65f), outlineColor.copy(alpha = 0.15f))),
+                        RoundedCornerShape(32.dp),
+                    )
                     .clickable(
                         interactionSource = interactionSource,
                         indication = LocalIndication.current,

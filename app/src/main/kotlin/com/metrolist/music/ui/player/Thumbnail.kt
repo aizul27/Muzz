@@ -515,4 +515,156 @@ private fun ThumbnailItem(
                     Modifier.size(dimensions.thumbnailSize + (PlayerHorizontalPadding * 2))
                 } else {
                     Modifier
-                        .width(dimension
+                        .width(dimensions.itemWidth)
+                        .fillMaxSize()
+                }
+            )
+            .padding(horizontal = PlayerHorizontalPadding)
+            .graphicsLayer {
+                // Render entire thumbnail item on separate hardware layer for smooth animations
+                compositingStrategy = CompositingStrategy.Offscreen
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onDoubleTap = { offset ->
+                        if (isListenTogetherGuest) return@detectTapGestures
+
+                        val currentPosition = playerConnection.player.currentPosition
+                        val duration = playerConnection.player.duration
+
+                        val now = System.currentTimeMillis()
+                        if (incrementalSeekSkipEnabled && now - lastTapTime < 1000) {
+                            skipMultiplier++
+                        } else {
+                            skipMultiplier = 1
+                        }
+                        lastTapTime = now
+
+                        val skipAmount = 5000 * skipMultiplier
+
+                        val isLeftSide = (layoutDirection == LayoutDirection.Ltr && offset.x < size.width / 2) ||
+                                (layoutDirection == LayoutDirection.Rtl && offset.x > size.width / 2)
+
+                        if (isLeftSide) {
+                            playerConnection.player.seekTo((currentPosition - skipAmount).coerceAtLeast(0))
+                            onSeek(context.getString(R.string.seek_backward_dynamic, skipAmount / 1000), true)
+                        } else {
+                            playerConnection.player.seekTo((currentPosition + skipAmount).coerceAtMost(duration))
+                            onSeek(context.getString(R.string.seek_forward_dynamic, skipAmount / 1000), true)
+                        }
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(dimensions.thumbnailSize)
+                .clip(RoundedCornerShape(dimensions.cornerRadius))
+        ) {
+            if (hidePlayerThumbnail) {
+                HiddenThumbnailPlaceholder(textBackgroundColor = textBackgroundColor)
+            } else {
+                val artworkUriToUse = if (item.mediaId == currentMediaId && !currentMediaThumbnail.isNullOrBlank()) {
+                    currentMediaThumbnail
+                } else {
+                    item.mediaMetadata.artworkUri?.toString()
+                }
+
+                MuzzArtwork(
+                    artworkUri = artworkUriToUse,
+                    title = item.mediaMetadata.title?.toString().orEmpty(),
+                    artist = item.mediaMetadata.artist?.toString().orEmpty(),
+                    isCurrent = item.mediaId == currentMediaId,
+                ) {
+                    ThumbnailImage(
+                        artworkUri = artworkUriToUse,
+                        cropArtwork = cropAlbumArt
+                    )
+                }
+            }
+            
+            // Cast button at top-right corner of thumbnail
+            CastButton(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp),
+                tintColor = textBackgroundColor
+            )
+        }
+    }
+}
+
+/**
+ * Placeholder shown when thumbnail is hidden.
+ */
+@Composable
+private fun HiddenThumbnailPlaceholder(
+    textBackgroundColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.small_icon),
+            contentDescription = stringResource(R.string.hide_player_thumbnail),
+            modifier = Modifier.size(120.dp)
+        )
+    }
+}
+
+/**
+ * Actual thumbnail image with caching and hardware layer rendering.
+ */
+@Composable
+private fun ThumbnailImage(
+    artworkUri: String?,
+    cropArtwork: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                // Use offscreen compositing for hardware acceleration during animations
+                compositingStrategy = CompositingStrategy.Offscreen
+            }
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        AsyncImage(
+            model = ImageRequest.Builder(LocalContext.current)
+                .data(artworkUri)
+                .memoryCachePolicy(CachePolicy.ENABLED)
+                .diskCachePolicy(CachePolicy.ENABLED)
+                .networkCachePolicy(CachePolicy.ENABLED)
+                .build(),
+            contentDescription = null,
+            contentScale = if (cropArtwork) ContentScale.Crop else ContentScale.Fit,
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+/**
+ * Seek effect overlay showing seek direction.
+ */
+@Composable
+private fun SeekEffectOverlay(
+    seekDirection: String,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = seekDirection,
+        color = Color.White,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.Bold,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+            .padding(8.dp)
+    )
+}

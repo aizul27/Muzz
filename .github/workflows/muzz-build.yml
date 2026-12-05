@@ -1,0 +1,32 @@
+name: Build Muzz
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["Muzz"]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v5
+        with:
+          java-version: "21"
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v5
+      - run: chmod +x gradlew
+      - run: ./gradlew --console=plain assembleFossDebug
+        env:
+          METROLIST_APPLICATION_ID: com.aizulramdn27.muzz
+          METROLIST_APP_NAME: Muzz
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Muzz-apk
+          path: app/build/outputs/apk/foss/debug/*.apk
+          if-no-files-found: error

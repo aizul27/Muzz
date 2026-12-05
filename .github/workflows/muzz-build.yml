@@ -53,7 +53,7 @@ jobs:
               pathlib.Path(t).write_text(icon)
           print(len(targets), "ikon diganti")
           PY
-            - name: Siapkan kunci rilis
+      - name: Siapkan kunci rilis
         run: |
           mkdir -p app/keystore
           cp ~/.android/debug.keystore app/keystore/release.keystore

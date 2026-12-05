@@ -53,19 +53,21 @@ jobs:
               pathlib.Path(t).write_text(icon)
           print(len(targets), "ikon diganti")
           PY
-      - name: Siapkan kunci rilis
-        run: |
-          mkdir -p app/keystore
-          cp ~/.android/debug.keystore app/keystore/release.keystore
       - run: ./gradlew --console=plain assembleIzzyRelease
+        timeout-minutes: 45
         env:
           METROLIST_APPLICATION_ID: com.aizulramdn27.muzz
           METROLIST_APP_NAME: Muzz
-          STORE_PASSWORD: android
-          KEY_ALIAS: androiddebugkey
-          KEY_PASSWORD: android
+      - name: Tanda tangani APK
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          APK=$(ls app/build/outputs/apk/izzy/release/*.apk | head -n 1)
+          mkdir -p hasil
+          "$BT/zipalign" -p -f 4 "$APK" hasil/aligned.apk
+          "$BT/apksigner" sign --ks ~/.android/debug.keystore --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out hasil/Muzz.apk hasil/aligned.apk
+          "$BT/apksigner" verify --print-certs hasil/Muzz.apk
       - uses: actions/upload-artifact@v6
         with:
           name: Muzz-apk
-          path: app/build/outputs/apk/izzy/release/*.apk
+          path: hasil/Muzz.apk
           if-no-files-found: error

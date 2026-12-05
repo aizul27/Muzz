@@ -1,10 +1,23 @@
 /**
+ * Modified for Muzz by aizulramdn27, December 2026
  * Metrolist Project (C) 2026
  * Licensed under GPL-3.0 | See git history for contributors
  */
 
 package com.metrolist.music.ui.component
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Spacer
@@ -148,10 +161,28 @@ fun AppNavigationBar(
     val haptics = LocalHapticFeedback.current
     val viewConfiguration = LocalViewConfiguration.current
 
+    // Muzz: bilah navigasi kaca mengambang
+    val glassShape = RoundedCornerShape(36.dp)
+    Box(modifier = modifier) {
     NavigationBar(
-        modifier = modifier,
-        containerColor = containerColor,
-        contentColor = contentColor
+        modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(start = 14.dp, end = 14.dp, bottom = 6.dp)
+            .clip(glassShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(containerColor.copy(alpha = 0.94f), containerColor.copy(alpha = 0.80f))
+                )
+            )
+            .border(
+                1.5.dp,
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.65f), Color.White.copy(alpha = 0.10f))),
+                glassShape
+            ),
+        containerColor = Color.Transparent,
+        contentColor = contentColor,
+        windowInsets = WindowInsets(0, 0, 0, 0)
     ) {
         navigationItems.forEach { screen ->
             val isSelected = remember(currentRoute, screen.route) {
@@ -217,5 +248,6 @@ fun AppNavigationBar(
                 } else null
             )
         }
+    }
     }
 }

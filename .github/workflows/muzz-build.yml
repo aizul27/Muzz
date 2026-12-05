@@ -53,12 +53,19 @@ jobs:
               pathlib.Path(t).write_text(icon)
           print(len(targets), "ikon diganti")
           PY
-      - run: ./gradlew --console=plain assembleIzzyDebug
+            - name: Siapkan kunci rilis
+        run: |
+          mkdir -p app/keystore
+          cp ~/.android/debug.keystore app/keystore/release.keystore
+      - run: ./gradlew --console=plain assembleIzzyRelease
         env:
           METROLIST_APPLICATION_ID: com.aizulramdn27.muzz
           METROLIST_APP_NAME: Muzz
+          STORE_PASSWORD: android
+          KEY_ALIAS: androiddebugkey
+          KEY_PASSWORD: android
       - uses: actions/upload-artifact@v6
         with:
           name: Muzz-apk
-          path: app/build/outputs/apk/izzy/debug/*.apk
+          path: app/build/outputs/apk/izzy/release/*.apk
           if-no-files-found: error

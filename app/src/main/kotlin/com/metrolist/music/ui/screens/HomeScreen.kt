@@ -1,4 +1,5 @@
 /**
+ * Modified for Muzz by aizulramdn27, December 2026
  * Metrolist Project (C) 2026
  * Licensed under GPL-3.0 | See git history for contributors
  */
@@ -1172,6 +1173,11 @@ fun HomeScreen(
                 state = lazylistState,
                 contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
             ) {
+                // Muzz: sapaan, lagu terakhir, dan streak
+                item(key = "muzz_header") {
+                    MuzzHomeHeader()
+                }
+
                 item {
                     ChipsRow(
                         chips = homePage?.chips?.map { it to it.title } ?: emptyList(),

@@ -15,16 +15,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -38,22 +40,30 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import coil3.compose.AsyncImage
 import com.metrolist.music.LocalPlayerConnection
+import com.metrolist.music.constants.PlayerBackgroundStyle
+import com.metrolist.music.constants.PlayerBackgroundStyleKey
+import com.metrolist.music.db.entities.LyricsEntity
+import com.metrolist.music.di.LyricsHelperEntryPoint
+import com.metrolist.music.lyrics.LyricsUtils
+import com.metrolist.music.utils.rememberEnumPreference
 import com.metrolist.music.utils.rememberPreference
+import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 private val MuzzDiscModeKey = booleanPreferencesKey("muzzDiscMode")
-
-private val glowText = TextStyle(
-    color = Color.White,
-    shadow = Shadow(color = Color.White.copy(alpha = 0.8f), offset = Offset.Zero, blurRadius = 18f),
-)
 
 @Composable
 fun MuzzArtwork(
@@ -67,13 +77,13 @@ fun MuzzArtwork(
 
     Box(Modifier.fillMaxSize()) {
         if (discMode) {
-            DiscCase(artworkUri, title, artist, isCurrent)
+            DiscWithLyrics(artworkUri, isCurrent)
         } else {
             cover()
         }
         Box(
             modifier = Modifier
-                .align(Alignment.BottomEnd)
+                .align(Alignment.TopStart)
                 .padding(8.dp)
                 .size(48.dp)
                 .clip(CircleShape)
@@ -88,7 +98,7 @@ fun MuzzArtwork(
 }
 
 @Composable
-private fun DiscCase(artworkUri: String?, title: String, artist: String, isCurrent: Boolean) {
+private fun DiscWithLyrics(artworkUri: String?, isCurrent: Boolean) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val angle = remember { mutableFloatStateOf(0f) }
@@ -105,23 +115,11 @@ private fun DiscCase(artworkUri: String?, title: String, artist: String, isCurre
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Brush.radialGradient(listOf(Color(0xFF2A2C33), Color(0xFF050506))))
-            .padding(16.dp),
+        modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceEvenly,
     ) {
-        Text(title, style = glowText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-
         Box(
-            modifier = Modifier
-                .fillMaxWidth(0.72f)
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color.White.copy(alpha = 0.06f))
-                .border(2.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                .padding(10.dp),
+            modifier = Modifier.weight(1f).aspectRatio(1f, matchHeightConstraintsFirst = true),
             contentAlignment = Alignment.Center,
         ) {
             AsyncImage(
@@ -139,7 +137,7 @@ private fun DiscCase(artworkUri: String?, title: String, artist: String, isCurre
                 drawCircle(
                     Brush.sweepGradient(
                         listOf(
-                            Color.Transparent, Color.White.copy(alpha = 0.45f), Color.Transparent,
+                            Color.Transparent, Color.White.copy(alpha = 0.4f), Color.Transparent,
                             Color(0x558FE9FF), Color.Transparent, Color(0x55FFB8D9), Color.Transparent,
                         ),
                     ),
@@ -147,11 +145,90 @@ private fun DiscCase(artworkUri: String?, title: String, artist: String, isCurre
                 )
                 drawCircle(Color.White.copy(alpha = 0.7f), radius = r, style = Stroke(2.dp.toPx()))
                 drawCircle(Color.White.copy(alpha = 0.35f), radius = r * 0.24f)
-                drawCircle(Color(0xFF0B0B0D), radius = r * 0.14f)
-                drawCircle(Color.White.copy(alpha = 0.7f), radius = r * 0.14f, style = Stroke(1.dp.toPx()))
+                drawCircle(Color(0xFF0B0B0D), radius = r * 0.12f)
+                drawCircle(Color.White.copy(alpha = 0.7f), radius = r * 0.12f, style = Stroke(1.dp.toPx()))
             }
         }
-
-        Text(artist, style = glowText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (isCurrent) {
+            RunningLyrics()
+        }
     }
+}
+
+@Composable
+private fun RunningLyrics() {
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val context = LocalContext.current
+    val metadata by playerConnection.mediaMetadata.collectAsState()
+    val entity by playerConnection.currentLyrics.collectAsState(initial = null)
+    val background by rememberEnumPreference(PlayerBackgroundStyleKey, PlayerBackgroundStyle.DEFAULT)
+    val color = if (background == PlayerBackgroundStyle.DEFAULT) MaterialTheme.colorScheme.onBackground else Color.White
+
+    val raw = entity?.takeIf { it.id == metadata?.id }?.lyrics
+
+    // ambil lirik kalau belum tersimpan
+    LaunchedEffect(metadata?.id, raw == null) {
+        val song = metadata ?: return@LaunchedEffect
+        if (raw != null) return@LaunchedEffect
+        delay(800)
+        withContext(Dispatchers.IO) {
+            try {
+                val helper = EntryPointAccessors.fromApplication(
+                    context.applicationContext,
+                    LyricsHelperEntryPoint::class.java,
+                ).lyricsHelper()
+                val result = helper.getLyrics(song)
+                playerConnection.database.query {
+                    upsert(LyricsEntity(song.id, result.lyrics, result.provider))
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    val lines = remember(raw) {
+        if (raw == null || raw == LyricsEntity.LYRICS_NOT_FOUND) emptyList() else LyricsUtils.parseLyrics(raw)
+    }
+    var index by remember(lines) { mutableIntStateOf(-1) }
+
+    LaunchedEffect(lines) {
+        while (lines.isNotEmpty()) {
+            index = LyricsUtils.findCurrentLineIndex(lines, playerConnection.player.currentPosition)
+            delay(200)
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().height(84.dp).padding(top = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        if (lines.isEmpty()) {
+            val message = when (raw) {
+                null -> "Mencari lirik..."
+                LyricsEntity.LYRICS_NOT_FOUND -> "Lirik tidak ditemukan"
+                else -> "Lirik berjalan tidak tersedia"
+            }
+            Text(message, color = color.copy(alpha = 0.7f), fontSize = 14.sp)
+        } else {
+            LyricLine(lines.getOrNull(index)?.text?.ifBlank { "♪" } ?: "♪", color, 18, true)
+            LyricLine(lines.getOrNull(index + 1)?.text.orEmpty(), color.copy(alpha = 0.55f), 14, false)
+        }
+    }
+}
+
+@Composable
+private fun LyricLine(text: String, color: Color, sizeSp: Int, glow: Boolean) {
+    Text(
+        text = text,
+        color = color,
+        fontSize = sizeSp.sp,
+        fontWeight = if (glow) FontWeight.Bold else FontWeight.Normal,
+        textAlign = TextAlign.Center,
+        maxLines = if (glow) 2 else 1,
+        overflow = TextOverflow.Ellipsis,
+        style = if (glow) TextStyle(shadow = Shadow(color.copy(alpha = 0.6f), Offset.Zero, 14f)) else TextStyle.Default,
+    )
 }

@@ -9,6 +9,7 @@ import java.util.concurrent.FutureTask
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal class MdnsDiscoverySession<A, T : Closeable>(
@@ -104,10 +105,15 @@ internal class MdnsDiscoverySession<A, T : Closeable>(
 
     private fun closeResources() {
         val pending =
-            resources.map { resource ->
+            resources.toList().mapNotNull { resource ->
+                val lock = resourceLocks[resource]
+                if (lock == null) {
+                    resources.remove(resource)
+                    return@mapNotNull null
+                }
                 val task =
                     FutureTask {
-                        synchronized(checkNotNull(resourceLocks[resource])) {
+                        synchronized(lock) {
                             try {
                                 beforeClose(resource)
                             } finally {
@@ -119,18 +125,28 @@ internal class MdnsDiscoverySession<A, T : Closeable>(
                 Thread(group, task, "Metrolist-mDNS-close").apply { isDaemon = true }.start()
                 resource to task
             }
+        val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
         var failure: Throwable? = null
+
+        fun recordFailure(cause: Throwable) {
+            val current = failure
+            if (current == null) {
+                failure = cause
+            } else if (current !== cause) {
+                current.addSuppressed(cause)
+            }
+        }
+
         pending.forEach { (resource, task) ->
             try {
-                task.get()
+                val remainingNanos = (deadlineNanos - System.nanoTime()).coerceAtLeast(0L)
+                task.get(remainingNanos, TimeUnit.NANOSECONDS)
                 resources.remove(resource)
             } catch (error: ExecutionException) {
-                val cause = error.cause ?: error
-                if (failure == null) {
-                    failure = cause
-                } else if (failure !== cause) {
-                    failure.addSuppressed(cause)
-                }
+                recordFailure(error.cause ?: error)
+            } catch (error: TimeoutException) {
+                task.cancel(true)
+                recordFailure(error)
             }
         }
         failure?.let { throw it }
@@ -155,16 +171,42 @@ internal class MdnsDiscoverySession<A, T : Closeable>(
                 renewal?.cancel(false)
                 closing ?: executor
                     .submit {
-                        closeResources()
-                        onReset()
-                        onClosed()
-                        executor.shutdown()
+                        var failure: Throwable? = null
+
+                        fun recordFailure(cause: Throwable) {
+                            val current = failure
+                            if (current == null) {
+                                failure = cause
+                            } else if (current !== cause) {
+                                current.addSuppressed(cause)
+                            }
+                        }
+
+                        try {
+                            try {
+                                closeResources()
+                            } catch (error: Throwable) {
+                                recordFailure(error)
+                            }
+                            try {
+                                onReset()
+                            } catch (error: Throwable) {
+                                recordFailure(error)
+                            }
+                            try {
+                                onClosed()
+                            } catch (error: Throwable) {
+                                recordFailure(error)
+                            }
+                            failure?.let { throw it }
+                        } finally {
+                            executor.shutdown()
+                        }
                     }.also { closing = it }
             }
         try {
             pending.get(5, TimeUnit.SECONDS)
         } catch (error: ExecutionException) {
-            synchronized(closeLock) { if (closing === pending) closing = null }
             throw error.cause ?: error
         }
     }

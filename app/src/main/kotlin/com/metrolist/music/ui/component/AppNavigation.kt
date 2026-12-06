@@ -17,6 +17,24 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import com.metrolist.music.ui.component.muzzGlassSurface
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -164,12 +182,72 @@ fun AppNavigationBar(
 
     // Muzz: bilah navigasi kaca mengambang
     val glassShape = RoundedCornerShape(36.dp)
+    // Muzz: kaca "lensa" yang bergeser mengikuti jari saat menggeser antar tab
+    val itemCount = navigationItems.size.coerceAtLeast(1)
+    val selectedIndex = navigationItems
+        .indexOfFirst { isRouteSelected(currentRoute, it.route, navigationItems) }
+        .coerceAtLeast(0)
+    var barWidthPx by remember { mutableIntStateOf(0) }
+    var dragX by remember { mutableFloatStateOf(-1f) }
+    val isDragging = dragX >= 0f
+    val latestItems by rememberUpdatedState(navigationItems)
+    val latestOnItemClick by rememberUpdatedState(onItemClick)
+    val latestSelected by rememberUpdatedState(selectedIndex)
+    val itemWidthPx = barWidthPx.toFloat() / itemCount
+    val lensTarget = if (isDragging) {
+        (dragX - itemWidthPx / 2f).coerceIn(0f, (barWidthPx - itemWidthPx).coerceAtLeast(0f))
+    } else {
+        selectedIndex * itemWidthPx
+    }
+    val lensX by animateFloatAsState(
+        targetValue = lensTarget,
+        animationSpec = if (isDragging) snap() else spring(dampingRatio = 0.72f, stiffness = 420f),
+        label = "muzzLensX",
+    )
+    val lensScale by animateFloatAsState(
+        targetValue = if (isDragging) 1.14f else 1f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
+        label = "muzzLensScale",
+    )
+
     Box(modifier = modifier) {
-    NavigationBar(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(start = 14.dp, end = 14.dp, bottom = 6.dp)
+            .onSizeChanged { barWidthPx = it.width }
+            .pointerInput(itemCount) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        dragX = offset.x
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        val newX = change.position.x.coerceIn(0f, size.width.toFloat())
+                        if (size.width > 0) {
+                            val w = size.width.toFloat() / itemCount
+                            if ((newX / w).toInt() != (dragX / w).toInt()) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        }
+                        dragX = newX
+                    },
+                    onDragEnd = {
+                        if (size.width > 0 && latestItems.isNotEmpty()) {
+                            val w = size.width.toFloat() / latestItems.size
+                            val idx = (dragX / w).toInt().coerceIn(0, latestItems.size - 1)
+                            latestOnItemClick(latestItems[idx], idx == latestSelected)
+                        }
+                        dragX = -1f
+                    },
+                    onDragCancel = { dragX = -1f },
+                )
+            },
+    ) {
+    NavigationBar(
+        modifier = Modifier
+            .fillMaxSize()
             .muzzGlassSurface(glassShape, containerColor, tintAlpha = 0.74f, elevation = 6.dp, borderWidth = 1.2.dp),
         containerColor = Color.Transparent,
         contentColor = contentColor,
@@ -236,9 +314,29 @@ fun AppNavigationBar(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                } else null
+                } else null,
+                colors = NavigationBarItemDefaults.colors(
+                    indicatorColor = Color.Transparent,
+                    selectedIconColor = MaterialTheme.colorScheme.onSurface,
+                    selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                )
             )
         }
+    }
+    if (barWidthPx > 0) {
+        Box(
+            modifier = Modifier
+                .offset { IntOffset(lensX.roundToInt(), 0) }
+                .width(with(LocalDensity.current) { itemWidthPx.toDp() })
+                .fillMaxHeight()
+                .padding(horizontal = 4.dp, vertical = 6.dp)
+                .graphicsLayer {
+                    scaleX = lensScale
+                    scaleY = lensScale
+                }
+                .muzzGlassSurface(RoundedCornerShape(50), Color.White, tintAlpha = 0.24f, elevation = 0.dp, borderWidth = 1.2.dp),
+        )
+    }
     }
     }
 }

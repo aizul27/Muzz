@@ -32,6 +32,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.metrolist.music.ui.component.muzzGlassSurface
+import com.metrolist.music.ui.component.muzzPressScale
 
 class MuzzTile(
     val title: String,
@@ -76,20 +78,8 @@ private fun MuzzTileCard(
     Column(
         modifier = modifier
             .height(if (big) 172.dp else 136.dp)
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        scheme.primaryContainer.copy(alpha = 0.55f),
-                        scheme.surfaceContainerHigh.copy(alpha = 0.85f),
-                    ),
-                ),
-            )
-            .border(
-                1.dp,
-                Brush.linearGradient(listOf(scheme.primary.copy(alpha = 0.55f), scheme.outline.copy(alpha = 0.15f))),
-                shape,
-            )
+            .muzzPressScale()
+            .muzzGlassSurface(shape, scheme.primaryContainer, tintAlpha = 0.55f, elevation = 8.dp)
             .clickable(onClick = tile.onClick)
             .padding(16.dp),
         verticalArrangement = Arrangement.SpaceBetween,

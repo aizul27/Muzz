@@ -38,6 +38,8 @@ import com.metrolist.music.LocalDatabase
 import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.db.entities.Song
 import com.metrolist.music.extensions.toMediaItem
+import com.metrolist.music.ui.component.muzzGlassSurface
+import com.metrolist.music.ui.component.muzzPressScale
 import com.metrolist.music.playback.queues.ListQueue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
@@ -154,10 +156,7 @@ fun MuzzHomeHeader() {
 
 @Composable
 private fun Modifier.glass(radius: Int): Modifier {
-    val shape = RoundedCornerShape(radius.dp)
-    val base = MaterialTheme.colorScheme.surfaceContainerHigh
     return this
-        .clip(shape)
-        .background(Brush.verticalGradient(listOf(base.copy(alpha = 0.9f), base.copy(alpha = 0.6f))))
-        .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.5f), Color.White.copy(alpha = 0.08f))), shape)
+        .muzzPressScale()
+        .muzzGlassSurface(RoundedCornerShape(radius.dp), MaterialTheme.colorScheme.surfaceContainerHigh, tintAlpha = 0.70f, elevation = 6.dp)
 }

@@ -87,8 +87,12 @@ private fun MuzzTileCard(
         Box(
             modifier = Modifier
                 .size(if (big) 66.dp else 54.dp)
-                .clip(RoundedCornerShape(if (big) 18.dp else 16.dp))
-                .background(scheme.primary.copy(alpha = 0.22f)),
+                .muzzGlassSurface(
+                    RoundedCornerShape(if (big) 22.dp else 18.dp),
+                    Color.White,
+                    tintAlpha = 0.22f,
+                    elevation = 0.dp,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

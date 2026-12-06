@@ -749,109 +749,41 @@ fun LibraryMixScreen(
                         headerContent()
                     }
 
-                    if (showLikedPlaylist) {
-                        item(
-                            key = "likedPlaylist",
-                            contentType = { CONTENT_TYPE_PLAYLIST },
-                        ) {
-                            PlaylistGridItem(
-                                playlist = likedPlaylist,
-                                fillMaxWidth = true,
-                                autoPlaylist = true,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .combinedClickable(
-                                            onClick = {
-                                                navController.navigate("auto_playlist/liked")
-                                            },
-                                        ).animateItem(),
-                            )
-                        }
-                    }
-
-                    if (showDownloadedPlaylist) {
-                        item(
-                            key = "downloadedPlaylist",
-                            contentType = { CONTENT_TYPE_PLAYLIST },
-                        ) {
-                            PlaylistGridItem(
-                                playlist = downloadPlaylist,
-                                fillMaxWidth = true,
-                                autoPlaylist = true,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .combinedClickable(
-                                            onClick = {
-                                                navController.navigate("auto_playlist/downloaded")
-                                            },
-                                        )
-                                        .animateItem(),
-                            )
-                        }
-                    }
-
-                    if (showCachedPlaylists) {
-                        item(
-                            key = "cachedPlaylist",
-                            contentType = { CONTENT_TYPE_PLAYLIST },
-                        ) {
-                            PlaylistGridItem(
-                                playlist = cachedPlaylist,
-                                fillMaxWidth = true,
-                                autoPlaylist = true,
-                                modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .combinedClickable(
-                                        onClick = {
-                                            navController.navigate("cache_playlist/cached")
-                                        },
-                                    )
-                                    .animateItem(),
-                            )
-                        }
-                    }
-
-                    if (showTopPlaylists) {
-                        item(
-                            key = "TopPlaylist",
-                            contentType = { CONTENT_TYPE_PLAYLIST },
-                        ) {
-                            PlaylistGridItem(
-                                playlist = topPlaylist,
-                                fillMaxWidth = true,
-                                autoPlaylist = true,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .combinedClickable(
-                                            onClick = {
-                                                navController.navigate("top_playlist/$topSize")
-                                            },
-                                        ).animateItem(),
-                            )
-                        }
-                    }
-
-                    if (showUploadedPlaylists) {
-                        item(
-                            key = "uploadedPlaylist",
-                            contentType = { CONTENT_TYPE_PLAYLIST },
-                        ) {
-                            PlaylistGridItem(
-                                playlist = uploadedPlaylist,
-                                fillMaxWidth = true,
-                                autoPlaylist = true,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            navController.navigate("auto_playlist/uploaded")
-                                        }.animateItem(),
-                            )
-                        }
+                    // Muzz: playlist otomatis tampil sebagai kartu kaca (mode grid)
+                    item(
+                        key = "muzz_tiles",
+                        span = { GridItemSpan(maxLineSpan) },
+                        contentType = CONTENT_TYPE_HEADER,
+                    ) {
+                        MuzzLibraryTiles(
+                            tiles = buildList {
+                                if (showLikedPlaylist) {
+                                    add(MuzzTile(likedPlaylist.playlist.name, R.drawable.favorite) {
+                                        navController.navigate("auto_playlist/liked")
+                                    })
+                                }
+                                if (showDownloadedPlaylist) {
+                                    add(MuzzTile(downloadPlaylist.playlist.name, R.drawable.offline) {
+                                        navController.navigate("auto_playlist/downloaded")
+                                    })
+                                }
+                                if (showCachedPlaylists) {
+                                    add(MuzzTile(cachedPlaylist.playlist.name, R.drawable.cached) {
+                                        navController.navigate("cache_playlist/cached")
+                                    })
+                                }
+                                if (showTopPlaylists) {
+                                    add(MuzzTile(topPlaylist.playlist.name, R.drawable.trending_up) {
+                                        navController.navigate("top_playlist/$topSize")
+                                    })
+                                }
+                                if (showUploadedPlaylists) {
+                                    add(MuzzTile(uploadedPlaylist.playlist.name, R.drawable.backup) {
+                                        navController.navigate("auto_playlist/uploaded")
+                                    })
+                                }
+                            },
+                        )
                     }
 
                     items(

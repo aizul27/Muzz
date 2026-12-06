@@ -2,6 +2,9 @@ name: Muzz uji debug
 
 on:
   workflow_dispatch:
+  push:
+    branches: ["Muzz"]
+    paths: [".github/workflows/muzz-debug-test.yml"]
 
 permissions:
   contents: read

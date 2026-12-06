@@ -4216,6 +4216,8 @@ class MusicService :
         abandonAudioFocus()
         closeAudioEffectSession()
         mediaLibrarySessionCallback.release()
+        muzzPlatformSession?.release()
+        muzzPlatformSession = null
         mediaSession?.release()
         player.removeListener(this)
         sleepTimer?.let { player.removeListener(it) }
@@ -4272,6 +4274,7 @@ class MusicService :
     private var muzzNotifJob: Job? = null
     private var muzzArtKey: String? = null
     private var muzzArt: android.graphics.Bitmap? = null
+    private var muzzPlatformSession: android.media.session.MediaSession? = null
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         refreshMuzzNotification()
@@ -4314,7 +4317,6 @@ class MusicService :
         if (extras != null && extras.containsKey("android.mediaSession") && !extras.getBoolean("muzz_own", false)) {
             return
         }
-        val session = mediaSession ?: return
         val item = player.currentMediaItem ?: return
         val md = item.mediaMetadata
 
@@ -4332,8 +4334,71 @@ class MusicService :
         }
 
         val playing = player.isPlaying
+        val durationMs = player.duration.takeIf { it > 0 } ?: -1L
+
+        // Sesi media Android milik Muzz: sumber status untuk kartu (tombol, progres, sampul)
+        val platformSession =
+            muzzPlatformSession
+                ?: android.media.session.MediaSession(this, "MuzzSession")
+                    .also { created ->
+                        created.setCallback(
+                            object : android.media.session.MediaSession.Callback() {
+                                override fun onPlay() { player.play() }
+                                override fun onPause() { player.pause() }
+                                override fun onStop() { player.pause() }
+                                override fun onSkipToNext() { player.seekToNext() }
+                                override fun onSkipToPrevious() { player.seekToPrevious() }
+                                override fun onSeekTo(pos: Long) { player.seekTo(pos) }
+                            },
+                        )
+                        muzzPlatformSession = created
+                    }
+
+        platformSession.setMetadata(
+            android.media.MediaMetadata
+                .Builder()
+                .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, md.title?.toString() ?: "")
+                .putString(android.media.MediaMetadata.METADATA_KEY_ARTIST, md.artist?.toString() ?: "")
+                .putString(android.media.MediaMetadata.METADATA_KEY_ALBUM, md.albumTitle?.toString() ?: "")
+                .putLong(android.media.MediaMetadata.METADATA_KEY_DURATION, durationMs)
+                .apply {
+                    muzzArt?.let {
+                        putBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART, it)
+                        putBitmap(android.media.MediaMetadata.METADATA_KEY_ART, it)
+                    }
+                }.build(),
+        )
+        platformSession.setPlaybackState(
+            android.media.session.PlaybackState
+                .Builder()
+                .setActions(
+                    android.media.session.PlaybackState.ACTION_PLAY or
+                        android.media.session.PlaybackState.ACTION_PAUSE or
+                        android.media.session.PlaybackState.ACTION_PLAY_PAUSE or
+                        android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT or
+                        android.media.session.PlaybackState.ACTION_SKIP_TO_PREVIOUS or
+                        android.media.session.PlaybackState.ACTION_SEEK_TO or
+                        android.media.session.PlaybackState.ACTION_STOP,
+                ).setState(
+                    if (playing) android.media.session.PlaybackState.STATE_PLAYING else android.media.session.PlaybackState.STATE_PAUSED,
+                    player.currentPosition,
+                    if (playing) 1f else 0f,
+                ).build(),
+        )
+        platformSession.isActive = true
+
+        fun action(
+            icon: Int,
+            title: String,
+            code: Int,
+            intentAction: String,
+        ) = android.app.Notification.Action
+            .Builder(android.graphics.drawable.Icon.createWithResource(this, icon), title, muzzActionIntent(intentAction, code))
+            .build()
+
+        @Suppress("DEPRECATION")
         val notification =
-            NotificationCompat
+            android.app.Notification
                 .Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.small_icon)
                 .setContentTitle(md.title ?: getString(R.string.music_player))
@@ -4349,16 +4414,23 @@ class MusicService :
                 ).setOnlyAlertOnce(true)
                 .setOngoing(playing)
                 .setShowWhen(false)
-                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
-                .addAction(R.drawable.skip_previous, "Sebelumnya", muzzActionIntent(MusicWidgetReceiver.ACTION_PREVIOUS, 11))
+                .setVisibility(android.app.Notification.VISIBILITY_PUBLIC)
+                .setCategory(android.app.Notification.CATEGORY_TRANSPORT)
+                .addAction(action(R.drawable.skip_previous, "Sebelumnya", 11, MusicWidgetReceiver.ACTION_PREVIOUS))
                 .addAction(
-                    if (playing) R.drawable.pause else R.drawable.play,
-                    if (playing) "Jeda" else "Putar",
-                    muzzActionIntent(MusicWidgetReceiver.ACTION_PLAY_PAUSE, 12),
-                ).addAction(R.drawable.skip_next, "Berikutnya", muzzActionIntent(MusicWidgetReceiver.ACTION_NEXT, 13))
-                .setStyle(MediaStyleNotificationHelper.MediaStyle(session).setShowActionsInCompactView(0, 1, 2))
-                .addExtras(Bundle().apply { putBoolean("muzz_own", true) })
+                    action(
+                        if (playing) R.drawable.pause else R.drawable.play,
+                        if (playing) "Jeda" else "Putar",
+                        12,
+                        MusicWidgetReceiver.ACTION_PLAY_PAUSE,
+                    ),
+                ).addAction(action(R.drawable.skip_next, "Berikutnya", 13, MusicWidgetReceiver.ACTION_NEXT))
+                .setStyle(
+                    android.app.Notification
+                        .MediaStyle()
+                        .setMediaSession(platformSession.sessionToken)
+                        .setShowActionsInCompactView(0, 1, 2),
+                ).addExtras(Bundle().apply { putBoolean("muzz_own", true) })
                 .build()
 
         latestMediaNotification = notification
@@ -4796,6 +4868,7 @@ class MusicService :
         newPosition: Player.PositionInfo,
         reason: Int,
     ) {
+        refreshMuzzNotification()
         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
             scheduleCrossfade()
         }

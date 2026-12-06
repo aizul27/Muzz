@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import com.metrolist.music.ui.component.muzzGlassSurface
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -169,17 +170,7 @@ fun AppNavigationBar(
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(start = 14.dp, end = 14.dp, bottom = 6.dp)
-            .clip(glassShape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(containerColor.copy(alpha = 0.94f), containerColor.copy(alpha = 0.80f))
-                )
-            )
-            .border(
-                1.5.dp,
-                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.65f), Color.White.copy(alpha = 0.10f))),
-                glassShape
-            ),
+            .muzzGlassSurface(glassShape, containerColor, tintAlpha = 0.74f, elevation = 6.dp, borderWidth = 1.2.dp),
         containerColor = Color.Transparent,
         contentColor = contentColor,
         windowInsets = WindowInsets(0, 0, 0, 0)

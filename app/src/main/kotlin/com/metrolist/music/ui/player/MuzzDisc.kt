@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalConfiguration
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -63,7 +66,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private val MuzzDiscModeKey = booleanPreferencesKey("muzzDiscMode")
+internal val MuzzDiscModeKey = booleanPreferencesKey("muzzDiscMode")
 
 @Composable
 fun MuzzArtwork(
@@ -79,7 +82,9 @@ fun MuzzArtwork(
         if (discMode) {
             DiscWithLyrics(artworkUri, isCurrent)
         } else {
-            cover()
+            // mode ART layar tegak: sampul sudah digambar penuh sebagai latar pemutar
+            val fullBleed = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
+            Box(Modifier.fillMaxSize().alpha(if (fullBleed) 0f else 1f)) { cover() }
         }
         Box(
             modifier = Modifier

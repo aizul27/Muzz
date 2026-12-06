@@ -233,10 +233,15 @@ fun BottomSheetPlayer(
         mutableStateOf(false)
     }
 
-    val playerBackground by rememberEnumPreference(
+    val playerBackgroundPref by rememberEnumPreference(
         key = PlayerBackgroundStyleKey,
         defaultValue = PlayerBackgroundStyle.DEFAULT,
     )
+    // Muzz: mode ART di layar tegak = sampul penuh ala referensi (warna ikut gradient lagu)
+    val (muzzDiscMode) = rememberPreference(MuzzDiscModeKey, false)
+    val muzzArtBackdrop = !muzzDiscMode &&
+        LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
+    val playerBackground = if (muzzArtBackdrop) PlayerBackgroundStyle.GRADIENT else playerBackgroundPref
     val playerButtonsStyle by rememberEnumPreference(
         key = PlayerButtonsStyleKey,
         defaultValue = PlayerButtonsStyle.DEFAULT,
@@ -913,6 +918,14 @@ fun BottomSheetPlayer(
                     else -> {
                         PlayerBackgroundStyle.DEFAULT
                     }
+                }
+                if (muzzArtBackdrop) {
+                    MuzzPlayerBackdrop(
+                        thumbnailUrl = mediaMetadata?.thumbnailUrl,
+                        tint = gradientColors.firstOrNull(),
+                        alpha = backgroundAlpha,
+                        dim = showInlineLyrics,
+                    )
                 }
             }
         },

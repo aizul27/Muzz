@@ -61,6 +61,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import com.metrolist.music.ui.component.muzzGlassSurface
+import com.metrolist.music.ui.component.muzzPressScale
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -383,13 +385,8 @@ private fun NewMiniPlayer(
                     .then(if (isTabletLandscape) Modifier.width(500.dp).align(Alignment.Center) else Modifier.fillMaxWidth())
                     .height(64.dp)
                     .offset { IntOffset(offsetXAnimatable.value.roundToInt(), 0) }
-                    .clip(RoundedCornerShape(32.dp))
-                    .background(color = backgroundColor.copy(alpha = 0.85f))
-                    .border(
-                        1.5.dp,
-                        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.65f), outlineColor.copy(alpha = 0.15f))),
-                        RoundedCornerShape(32.dp),
-                    )
+                    .muzzGlassSurface(RoundedCornerShape(32.dp), backgroundColor, tintAlpha = 0.74f, elevation = 10.dp, borderWidth = 1.2.dp)
+                    .muzzPressScale(0.985f)
                     .clickable(
                         interactionSource = interactionSource,
                         indication = LocalIndication.current,

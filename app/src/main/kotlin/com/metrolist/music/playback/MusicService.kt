@@ -88,6 +88,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaStyleNotificationHelper
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionToken
 import com.google.common.collect.ImmutableList
@@ -2474,6 +2475,7 @@ class MusicService :
         mediaItem: MediaItem?,
         reason: Int,
     ) {
+        refreshMuzzNotification()
         // The track that was playing before this transition only gets marked as
         // "fully cached" if it advanced AUTOmatically (i.e. it actually finished),
         // never on a manual skip/seek. lastTransitionedMediaId must be read BEFORE
@@ -2575,6 +2577,7 @@ class MusicService :
     override fun onPlaybackStateChanged(
         @Player.State playbackState: Int,
     ) {
+        refreshMuzzNotification()
         updateInitialBufferRecovery(playbackState)
 
         if (playbackState == Player.STATE_ENDED) {
@@ -4257,6 +4260,114 @@ class MusicService :
             return
         }
         super.onTaskRemoved(rootIntent)
+    }
+
+    // ---------------------------------------------------------------------
+    // Muzz: notifikasi MediaStyle cadangan.
+    // Kalau notifikasi media bawaan Media3 tidak pernah muncul (terjadi di
+    // sebagian HP), kita pasang notifikasi MediaStyle sendiri dari MediaSession
+    // yang sama: sampul, judul, artis, dan tombol sebelumnya/putar/berikutnya.
+    // Tidak membuat pemutar baru; tombol memakai aksi yang sudah ada di service.
+    // ---------------------------------------------------------------------
+    private var muzzNotifJob: Job? = null
+    private var muzzArtKey: String? = null
+    private var muzzArt: android.graphics.Bitmap? = null
+
+    override fun onIsPlayingChanged(isPlaying: Boolean) {
+        refreshMuzzNotification()
+    }
+
+    override fun onMediaMetadataChanged(mediaMetadata: androidx.media3.common.MediaMetadata) {
+        refreshMuzzNotification()
+    }
+
+    private fun refreshMuzzNotification() {
+        muzzNotifJob?.cancel()
+        muzzNotifJob =
+            scope.launch {
+                // beri Media3 kesempatan memasang notifikasinya lebih dulu
+                delay(1500)
+                runCatching { postMuzzMediaNotification() }
+                    .onFailure { Timber.tag(TAG).w(it, "Muzz media notification failed") }
+            }
+    }
+
+    private fun muzzActionIntent(
+        action: String,
+        code: Int,
+    ): PendingIntent =
+        PendingIntent.getService(
+            this,
+            code,
+            Intent(this, MusicService::class.java).setAction(action),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+    private suspend fun postMuzzMediaNotification() {
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        val posted =
+            nm.activeNotifications
+                .firstOrNull { it.id == NOTIFICATION_ID }
+                ?.notification
+        val extras = posted?.extras
+        // Notifikasi Media3 sudah tampil dengan benar: biarkan saja
+        if (extras != null && extras.containsKey("android.mediaSession") && !extras.getBoolean("muzz_own", false)) {
+            return
+        }
+        val session = mediaSession ?: return
+        val item = player.currentMediaItem ?: return
+        val md = item.mediaMetadata
+
+        val artUri = md.artworkUri
+        if (artUri != null && artUri.toString() != muzzArtKey) {
+            muzzArt =
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        CoilBitmapLoader(this@MusicService, scope)
+                            .loadBitmap(artUri)
+                            .get(6, java.util.concurrent.TimeUnit.SECONDS)
+                    }.getOrNull()
+                }
+            muzzArtKey = artUri.toString()
+        }
+
+        val playing = player.isPlaying
+        val notification =
+            NotificationCompat
+                .Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.small_icon)
+                .setContentTitle(md.title ?: getString(R.string.music_player))
+                .setContentText(md.artist ?: "")
+                .setLargeIcon(muzzArt)
+                .setContentIntent(
+                    PendingIntent.getActivity(
+                        this,
+                        0,
+                        Intent(this, MainActivity::class.java),
+                        PendingIntent.FLAG_IMMUTABLE,
+                    ),
+                ).setOnlyAlertOnce(true)
+                .setOngoing(playing)
+                .setShowWhen(false)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+                .addAction(R.drawable.skip_previous, "Sebelumnya", muzzActionIntent(MusicWidgetReceiver.ACTION_PREVIOUS, 11))
+                .addAction(
+                    if (playing) R.drawable.pause else R.drawable.play,
+                    if (playing) "Jeda" else "Putar",
+                    muzzActionIntent(MusicWidgetReceiver.ACTION_PLAY_PAUSE, 12),
+                ).addAction(R.drawable.skip_next, "Berikutnya", muzzActionIntent(MusicWidgetReceiver.ACTION_NEXT, 13))
+                .setStyle(MediaStyleNotificationHelper.MediaStyle(session).setShowActionsInCompactView(0, 1, 2))
+                .addExtras(Bundle().apply { putBoolean("muzz_own", true) })
+                .build()
+
+        latestMediaNotification = notification
+        startForegroundSafely(
+            notification = notification,
+            deniedMessage = "Muzz notification: foreground denied",
+            failureMessage = "Muzz notification: failed to post",
+            stopOnFailure = false,
+        )
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = mediaSession

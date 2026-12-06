@@ -53,10 +53,6 @@ jobs:
               pathlib.Path(t).write_text(icon)
           print(len(targets), "ikon diganti")
           PY
-      - name: Matikan penciutan kode (uji notifikasi)
-        run: |
-          sed -i 's/isMinifyEnabled = true/isMinifyEnabled = false/; s/isShrinkResources = true/isShrinkResources = false/' app/build.gradle.kts
-          grep -n "isMinifyEnabled\|isShrinkResources" app/build.gradle.kts
       - run: ./gradlew --console=plain assembleIzzyRelease
         timeout-minutes: 45
         env:

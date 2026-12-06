@@ -1,4 +1,4 @@
-name: Muzz uji debug
+name: Muzz uji debug 2
 
 on:
   workflow_dispatch:
@@ -57,8 +57,8 @@ jobs:
       - run: ./gradlew --console=plain assembleIzzyDebug
         timeout-minutes: 45
         env:
-          METROLIST_APPLICATION_ID: com.aizulramdn27.muzz
-          METROLIST_APP_NAME: Muzz
+          METROLIST_APPLICATION_ID: com.aizulramdn27.muzz.debug
+          METROLIST_APP_NAME: Muzz Debug
       - name: Siapkan APK debug
         run: |
           APK=$(ls app/build/outputs/apk/izzy/debug/*.apk | head -n 1)

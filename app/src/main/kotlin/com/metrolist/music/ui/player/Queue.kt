@@ -50,6 +50,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import com.metrolist.music.ui.component.muzzGlassSurface
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -387,8 +388,7 @@ fun Queue(
                         modifier =
                             Modifier
                                 .size(buttonSize)
-                                .clip(CircleShape)
-                                .background(textButtonColor)
+                                .muzzGlassSurface(CircleShape, textButtonColor, tintAlpha = 0.38f, elevation = 0.dp)
                                 .clickable {
                                     menuState.show {
                                         PlayerMenu(
@@ -411,7 +411,7 @@ fun Queue(
                             painter = painterResource(id = R.drawable.more_vert),
                             contentDescription = null,
                             modifier = Modifier.size(iconSize),
-                            tint = iconButtonColor,
+                            tint = textButtonColor,
                         )
                     }
                 }
@@ -1290,19 +1290,12 @@ private fun PlayerQueueButton(
 
     val alphaFactor = if (enabled) 1f else 0.35f
 
+    // Muzz: tombol kaca; yang aktif lebih pekat
     val appliedModifier =
-        if (isActive) {
-            modifier.then(buttonModifier.background(textButtonColor)).alpha(alphaFactor)
-        } else {
-            modifier
-                .then(
-                    buttonModifier.border(
-                        width = 1.dp,
-                        color = textButtonColor.copy(alpha = 0.3f),
-                        shape = shape,
-                    ),
-                ).alpha(alphaFactor)
-        }
+        modifier
+            .muzzGlassSurface(shape, textButtonColor, tintAlpha = if (isActive) 0.38f else 0.14f, elevation = 0.dp)
+            .then(buttonModifier)
+            .alpha(alphaFactor)
 
     Box(
         modifier = appliedModifier,
@@ -1324,7 +1317,7 @@ private fun PlayerQueueButton(
         } else {
             val baseTint =
                 if (isActive) {
-                    iconButtonColor
+                    textButtonColor
                 } else {
                     when (playerBackground) {
                         PlayerBackgroundStyle.BLUR, PlayerBackgroundStyle.GRADIENT -> {

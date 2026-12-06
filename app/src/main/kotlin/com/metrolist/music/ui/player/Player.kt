@@ -170,6 +170,7 @@ import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.Lyrics
 import com.metrolist.music.ui.component.PlayerSliderTrack
 import com.metrolist.music.ui.component.ResizableIconButton
+import com.metrolist.music.ui.component.muzzGlassSurface
 import com.metrolist.music.ui.component.SquigglySlider
 import com.metrolist.music.ui.component.WavySlider
 import com.metrolist.music.ui.component.rememberBottomSheetState
@@ -1165,10 +1166,10 @@ fun BottomSheetPlayer(
                                     shape = shareShape,
                                     colors =
                                         IconButtonDefaults.filledIconButtonColors(
-                                            containerColor = textButtonColor,
-                                            contentColor = iconButtonColor,
+                                            containerColor = Color.Transparent,
+                                            contentColor = textButtonColor,
                                         ),
-                                    modifier = Modifier.size(42.dp),
+                                    modifier = Modifier.size(42.dp).muzzGlassSurface(shareShape, textButtonColor, tintAlpha = 0.22f, elevation = 0.dp),
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.fullscreen),
@@ -1193,10 +1194,10 @@ fun BottomSheetPlayer(
                                     shape = shareShape,
                                     colors =
                                         IconButtonDefaults.filledIconButtonColors(
-                                            containerColor = textButtonColor,
-                                            contentColor = iconButtonColor,
+                                            containerColor = Color.Transparent,
+                                            contentColor = textButtonColor,
                                         ),
-                                    modifier = Modifier.size(42.dp),
+                                    modifier = Modifier.size(42.dp).muzzGlassSurface(shareShape, textButtonColor, tintAlpha = 0.22f, elevation = 0.dp),
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.share),
@@ -1231,10 +1232,10 @@ fun BottomSheetPlayer(
                                     shape = favShape,
                                     colors =
                                         IconButtonDefaults.filledIconButtonColors(
-                                            containerColor = textButtonColor,
-                                            contentColor = iconButtonColor,
+                                            containerColor = Color.Transparent,
+                                            contentColor = textButtonColor,
                                         ),
-                                    modifier = Modifier.size(42.dp),
+                                    modifier = Modifier.size(42.dp).muzzGlassSurface(favShape, textButtonColor, tintAlpha = 0.22f, elevation = 0.dp),
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.more_horiz),
@@ -1251,10 +1252,10 @@ fun BottomSheetPlayer(
                                     shape = favShape,
                                     colors =
                                         IconButtonDefaults.filledIconButtonColors(
-                                            containerColor = textButtonColor,
-                                            contentColor = iconButtonColor,
+                                            containerColor = Color.Transparent,
+                                            contentColor = textButtonColor,
                                         ),
-                                    modifier = Modifier.size(42.dp),
+                                    modifier = Modifier.size(42.dp).muzzGlassSurface(favShape, textButtonColor, tintAlpha = 0.22f, elevation = 0.dp),
                                 ) {
                                     Icon(
                                         painter =
@@ -1605,13 +1606,16 @@ fun BottomSheetPlayer(
                                 interactionSource = backInteractionSource,
                                 colors =
                                     IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = sideButtonContainerColor,
-                                        contentColor = sideButtonContentColor,
+                                        containerColor = Color.Transparent,
+                                        contentColor = textButtonColor,
+                                        disabledContainerColor = Color.Transparent,
+                                        disabledContentColor = textButtonColor.copy(alpha = 0.35f),
                                     ),
                                 modifier =
                                     Modifier
                                         .height(68.dp)
-                                        .weight(backButtonWeight),
+                                        .weight(backButtonWeight)
+                                        .muzzGlassSurface(RoundedCornerShape(50), textButtonColor, tintAlpha = 0.20f, elevation = 0.dp),
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.skip_previous),
@@ -1645,13 +1649,14 @@ fun BottomSheetPlayer(
                                 interactionSource = playPauseInteractionSource,
                                 colors =
                                     IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = textButtonColor,
-                                        contentColor = iconButtonColor,
+                                        containerColor = Color.Transparent,
+                                        contentColor = textButtonColor,
                                     ),
                                 modifier =
                                     Modifier
                                         .height(68.dp)
                                         .weight(playPauseWeight)
+                                        .muzzGlassSurface(RoundedCornerShape(50), textButtonColor, tintAlpha = 0.34f, elevation = 8.dp, borderWidth = 1.4.dp)
                                         .focusRequester(focusRequester),
                             ) {
                                 Row(
@@ -1673,17 +1678,7 @@ fun BottomSheetPlayer(
                                             } else {
                                                 if (effectiveIsPlaying) stringResource(R.string.pause) else stringResource(R.string.play)
                                             },
-                                        modifier = Modifier.size(32.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text =
-                                            if (isListenTogetherGuest) {
-                                                if (isMuted) stringResource(R.string.unmute) else stringResource(R.string.mute)
-                                            } else {
-                                                if (effectiveIsPlaying) stringResource(R.string.pause) else stringResource(R.string.play)
-                                            },
-                                        style = MaterialTheme.typography.titleMedium,
+                                        modifier = Modifier.size(40.dp),
                                     )
                                 }
                             }
@@ -1697,13 +1692,16 @@ fun BottomSheetPlayer(
                                 interactionSource = nextInteractionSource,
                                 colors =
                                     IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = sideButtonContainerColor,
-                                        contentColor = sideButtonContentColor,
+                                        containerColor = Color.Transparent,
+                                        contentColor = textButtonColor,
+                                        disabledContainerColor = Color.Transparent,
+                                        disabledContentColor = textButtonColor.copy(alpha = 0.35f),
                                     ),
                                 modifier =
                                     Modifier
                                         .height(68.dp)
-                                        .weight(nextButtonWeight),
+                                        .weight(nextButtonWeight)
+                                        .muzzGlassSurface(RoundedCornerShape(50), textButtonColor, tintAlpha = 0.20f, elevation = 0.dp),
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.skip_next),

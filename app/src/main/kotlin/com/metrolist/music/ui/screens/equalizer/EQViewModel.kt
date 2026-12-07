@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.metrolist.music.eq.EqualizerService
 import com.metrolist.music.eq.data.EQProfileRepository
+import com.metrolist.music.eq.data.MeloflowEqPresets
 import com.metrolist.music.eq.data.ParametricEQParser
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -77,6 +78,23 @@ class EQViewModel @Inject constructor(
                     }
                 }
             }
+        }
+    }
+
+    /** Coba suara dari slider tanpa menyimpan. */
+    fun previewGains(gains: List<Double>) {
+        equalizerService.applyProfile(MeloflowEqPresets.fromGains("Coba", gains, "meloflow_preview"))
+    }
+
+    /** Simpan profil buatan sendiri lalu langsung dipakai. */
+    fun saveCustom(name: String, gains: List<Double>, onDone: () -> Unit) {
+        viewModelScope.launch {
+            val profile = MeloflowEqPresets.fromGains(name, gains, "meloflow_custom_${System.currentTimeMillis()}")
+            eqProfileRepository.saveProfile(profile)
+            equalizerService.applyProfile(profile).onSuccess {
+                eqProfileRepository.setActiveProfile(profile.id)
+            }
+            onDone()
         }
     }
 

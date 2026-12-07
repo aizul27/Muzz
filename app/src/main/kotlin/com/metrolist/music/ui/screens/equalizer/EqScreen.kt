@@ -129,6 +129,10 @@ fun EqScreen(
             showAddMenu = false
             filePickerLauncher.launch("text/plain")
         },
+        onEditorClicked = {
+            showAddMenu = false
+            navController.navigate("eq_editor")
+        },
         onDeleteProfile = { viewModel.deleteProfile(it) }
     )
 
@@ -182,6 +186,7 @@ private fun EqScreenContent(
     onAddMenuDismissed: () -> Unit,
     onWizardClicked: () -> Unit,
     onImportClicked: () -> Unit,
+    onEditorClicked: () -> Unit,
     onDeleteProfile: (String) -> Unit
 ) {
     Scaffold(
@@ -208,6 +213,16 @@ private fun EqScreenContent(
                             expanded = showAddMenu,
                             onDismissRequest = onAddMenuDismissed
                         ) {
+                            DropdownMenuItem(
+                                text = { Text("Buat sendiri (10 pita)") },
+                                leadingIcon = {
+                                    Icon(
+                                        painter = painterResource(R.drawable.equalizer),
+                                        contentDescription = null
+                                    )
+                                },
+                                onClick = onEditorClicked
+                            )
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.eq_wizard)) },
                                 leadingIcon = {

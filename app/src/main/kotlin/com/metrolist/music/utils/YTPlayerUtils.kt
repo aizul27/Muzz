@@ -1,4 +1,5 @@
 /**
+ * Modified for Muzz by aizulramdn27, December 2026 (AAC lebih dulu dari Opus)
  * Metrolist Project (C) 2026
  * Licensed under GPL-3.0 | See git history for contributors
  */
@@ -388,9 +389,10 @@ object YTPlayerUtils {
                     else -> 0
                 }
 
+                // Muzz: AAC didahulukan karena decoder Opus gagal di sebagian HP (DECODING_FAILED)
                 fun scoreFallbackCodec(mimeType: String): Int = when {
-                    mimeType.contains("opus", ignoreCase = true) -> 2
-                    mimeType.contains("mp4a", ignoreCase = true) -> 1
+                    mimeType.contains("mp4a", ignoreCase = true) -> 2
+                    mimeType.contains("opus", ignoreCase = true) -> 1
                     else -> 0
                 }
 
@@ -568,9 +570,10 @@ object YTPlayerUtils {
 
         val maxBitrate = audioCapableFormats.maxOfOrNull { it.bitrate } ?: return null
 
+        // Muzz: AAC didahulukan karena decoder Opus gagal di sebagian HP (DECODING_FAILED)
         fun scoreCodec(mimeType: String): Int = when {
-            mimeType.contains("opus", ignoreCase = true) -> 2
-            mimeType.contains("mp4a", ignoreCase = true) -> 1
+            mimeType.contains("mp4a", ignoreCase = true) -> 2
+            mimeType.contains("opus", ignoreCase = true) -> 1
             else -> 0
         }
 

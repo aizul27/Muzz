@@ -1,5 +1,5 @@
 /**
- * Meloflow (C) 2026 aizulramdn27
+ * Meloflow (C) 2026 AIZULRAMDN27
  * Modified from Metrolist Project (C) 2026, December 2026
  * Licensed under GPL-3.0 | See git history for contributors
  */
@@ -53,7 +53,7 @@ import com.metrolist.music.ui.utils.backToMain
 private data class InfoLink(val title: String, val desc: String, val icon: Int, val url: String)
 
 private val infoLinks = listOf(
-    InfoLink("Developer", "aizulramdn27", R.drawable.github, "https://github.com/aizul27"),
+    InfoLink("Developer", "AIZULRAMDN27", R.drawable.github, "https://github.com/aizul27"),
     InfoLink("Kode sumber Meloflow", "github.com/aizul27/Muzz", R.drawable.github, "https://github.com/aizul27/Muzz/tree/Muzz"),
     InfoLink("Berbasis Metrolist", "Karya Mo Agamy dan para kontributor", R.drawable.info, "https://github.com/MetrolistGroup/Metrolist"),
     InfoLink("Lisensi GPL-3.0", "Tanpa jaminan apa pun", R.drawable.info, "https://github.com/aizul27/Muzz/blob/Muzz/LICENSE"),
@@ -80,7 +80,7 @@ fun AboutScreen(
         ElevatedCard(shape = RoundedCornerShape(32.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(24.dp)) {
                 Text("Meloflow", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Black)
-                Text("oleh aizulramdn27", style = MaterialTheme.typography.titleMedium)
+                Text("oleh AIZULRAMDN27", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
                 Text("Versi dasar ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelLarge)
             }

@@ -3005,7 +3005,7 @@ class MusicService :
             .tag(TAG)
             .w(error, "Player error occurred for $mediaId: errorCode=${error.errorCode}, message=${error.message}")
         reportException(error)
-        muzzDebugToast("Error: ${error.errorCodeName} ${error.message}")
+        muzzDebugToast("Error: ${error.errorCodeName} ${error.message} | sebab=${error.cause?.javaClass?.simpleName}: ${error.cause?.message}")
 
         if (mediaId != null && hasExceededRetryLimit(mediaId)) {
             Timber.tag(TAG).w("Song $mediaId has exceeded retry limit, skipping")

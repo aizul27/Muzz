@@ -67,6 +67,9 @@ import com.metrolist.music.ui.player.MeloflowRefStyleKey
 import com.metrolist.music.ui.player.MeloflowShowOutputKey
 import com.metrolist.music.ui.player.MeloflowShowVolumeKey
 import com.metrolist.music.ui.theme.DefaultThemeColor
+import com.metrolist.music.ui.theme.MeloflowGlassStrengthKey
+import com.metrolist.music.ui.theme.MeloflowGlassTemplate
+import com.metrolist.music.ui.theme.MeloflowGlassTemplateKey
 import com.metrolist.music.ui.utils.backToMain
 import com.metrolist.music.utils.rememberEnumPreference
 import com.metrolist.music.utils.rememberPreference
@@ -98,6 +101,8 @@ fun ThemeScreen(
     val (barRepeat, setBarRepeat) = rememberPreference(MeloflowBarRepeatKey, false)
     val (showVolume, setShowVolume) = rememberPreference(MeloflowShowVolumeKey, true)
     val (showOutput, setShowOutput) = rememberPreference(MeloflowShowOutputKey, true)
+    val (glassTemplate, setGlassTemplate) = rememberEnumPreference(MeloflowGlassTemplateKey, MeloflowGlassTemplate.STANDAR)
+    val (glassStrength, setGlassStrength) = rememberPreference(MeloflowGlassStrengthKey, 1)
     val insets = LocalPlayerAwareWindowInsets.current
 
     fun pick(color: Color) {
@@ -115,6 +120,31 @@ fun ThemeScreen(
     ) {
         Spacer(Modifier.windowInsetsPadding(insets.only(WindowInsetsSides.Top)))
         Spacer(Modifier.height(8.dp))
+
+        Section("Template tampilan") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Choice("Standar", glassTemplate == MeloflowGlassTemplate.STANDAR, Modifier.weight(1f)) {
+                    setGlassTemplate(MeloflowGlassTemplate.STANDAR)
+                }
+                Choice("Liquid Glass", glassTemplate == MeloflowGlassTemplate.LIQUID, Modifier.weight(1f)) {
+                    setGlassTemplate(MeloflowGlassTemplate.LIQUID)
+                    setDarkMode(DarkMode.ON)
+                }
+                Choice("Kaca", glassTemplate == MeloflowGlassTemplate.KACA, Modifier.weight(1f)) {
+                    setGlassTemplate(MeloflowGlassTemplate.KACA)
+                    setDarkMode(DarkMode.OFF)
+                }
+            }
+            Text("Liquid Glass: hitam sinematik dengan kaca bercahaya. Kaca: putih dan abu berembun. Warna lagu tidak dipakai di dua template ini.")
+        }
+
+        Section("Ketebalan kaca") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Tipis", "Sedang", "Tebal").forEachIndexed { i, name ->
+                    Choice(name, glassStrength == i, Modifier.weight(1f)) { setGlassStrength(i) }
+                }
+            }
+        }
 
         Section("Gaya latar pemutar") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

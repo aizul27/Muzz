@@ -1,4 +1,4 @@
-name: Build Muzz
+name: Build Meloflow
 
 on:
   workflow_dispatch:
@@ -31,22 +31,16 @@ jobs:
           if [ ! -f ~/.android/debug.keystore ]; then
             keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
-      - name: Pasang ikon Muzz
+      - name: Pasang ikon Meloflow
         run: |
           python3 - <<'PY'
-          import glob, pathlib
+          import glob, pathlib, shutil
           res = pathlib.Path("app/src/main/res")
-          head = '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">'
-          def circle(x, y, r, color):
-              return f'<path android:fillColor="{color}" android:pathData="M{x-r},{y}a{r},{r} 0 1,0 {2*r},0a{r},{r} 0 1,0 {-2*r},0z"/>'
-          def letter(color):
-              return f'<path android:strokeColor="{color}" android:strokeWidth="6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M40,66V42L54,57L68,42V66"/>'
-          plate = '<path android:fillColor="#99FFFFFF" android:strokeColor="#FFFFFF" android:strokeWidth="1.5" android:pathData="M44,28H64Q80,28 80,44V64Q80,80 64,80H44Q28,80 28,64V44Q28,28 44,28Z"/>'
-          bg = '<path android:fillColor="#DFE1E6" android:pathData="M0,0H108V108H0Z"/>' + circle(80, 28, 28, "#FFFFFF") + circle(28, 84, 28, "#AEB3BF")
-          files = {"muzz_bg": bg, "muzz_fg": plate + letter("#2B2D33"), "muzz_mono": letter("#FFFFFF")}
-          for name, body in files.items():
-              (res / "drawable" / f"{name}.xml").write_text(head + body + "</vector>")
-          icon = '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@drawable/muzz_bg"/><foreground android:drawable="@drawable/muzz_fg"/><monochrome android:drawable="@drawable/muzz_mono"/></adaptive-icon>'
+          dst = res / "drawable-nodpi"
+          dst.mkdir(parents=True, exist_ok=True)
+          for f in pathlib.Path("meloflow-ikon").glob("*.png"):
+              shutil.copy(f, dst / f.name)
+          icon = '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"><background android:drawable="@drawable/meloflow_bg"/><foreground android:drawable="@drawable/meloflow_fg"/><monochrome android:drawable="@drawable/meloflow_mono"/></adaptive-icon>'
           targets = glob.glob(str(res / "mipmap-anydpi*" / "ic_launcher*.xml"))
           assert targets
           for t in targets:
@@ -56,18 +50,18 @@ jobs:
       - run: ./gradlew --console=plain assembleIzzyRelease
         timeout-minutes: 45
         env:
-          METROLIST_APPLICATION_ID: com.aizulramdn27.muzz
-          METROLIST_APP_NAME: Muzz
+          METROLIST_APPLICATION_ID: com.aizulramdn27.meloflow
+          METROLIST_APP_NAME: Meloflow
       - name: Tanda tangani APK
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           APK=$(ls app/build/outputs/apk/izzy/release/*.apk | head -n 1)
           mkdir -p hasil
           "$BT/zipalign" -p -f 4 "$APK" hasil/aligned.apk
-          "$BT/apksigner" sign --ks ~/.android/debug.keystore --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out hasil/Muzz.apk hasil/aligned.apk
-          "$BT/apksigner" verify --print-certs hasil/Muzz.apk
+          "$BT/apksigner" sign --ks ~/.android/debug.keystore --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out hasil/Meloflow.apk hasil/aligned.apk
+          "$BT/apksigner" verify --print-certs hasil/Meloflow.apk
       - uses: actions/upload-artifact@v6
         with:
-          name: Muzz-apk
-          path: hasil/Muzz.apk
+          name: Meloflow-apk
+          path: hasil/Meloflow.apk
           if-no-files-found: error

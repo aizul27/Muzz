@@ -11,6 +11,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.SaverScope
@@ -22,6 +23,8 @@ import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.rememberDynamicColorScheme
 import com.materialkolor.score.Score
+import com.metrolist.music.utils.rememberEnumPreference
+import com.metrolist.music.utils.rememberPreference
 
 val DefaultThemeColor = Color(0xFFED5564)
 
@@ -42,6 +45,56 @@ private fun ColorScheme.muzzLight() = copy(
     surfaceContainerHighest = Color(0xFFFFFFFF),
 )
 
+// Liquid Glass: hitam sinematik, abu gelap, teks putih
+private fun ColorScheme.meloLiquid() = copy(
+    primary = Color(0xFFE6E8EC),
+    onPrimary = Color(0xFF0B0D10),
+    primaryContainer = Color(0xFF2A2F36),
+    onPrimaryContainer = Color(0xFFF2F4F7),
+    secondary = Color(0xFFB9BEC7),
+    onSecondary = Color(0xFF0B0D10),
+    secondaryContainer = Color(0xFF23282F),
+    onSecondaryContainer = Color(0xFFE6E8EC),
+    background = Color(0xFF050607),
+    onBackground = Color(0xFFF2F4F7),
+    surface = Color(0xFF0B0D10),
+    onSurface = Color(0xFFF2F4F7),
+    surfaceVariant = Color(0xFF1B1F25),
+    onSurfaceVariant = Color(0xFFB4B9C2),
+    surfaceContainerLowest = Color(0xFF050607),
+    surfaceContainerLow = Color(0xFF0F1215),
+    surfaceContainer = Color(0xFF14181C),
+    surfaceContainerHigh = Color(0xFF1B2025),
+    surfaceContainerHighest = Color(0xFF242A31),
+    outline = Color(0xFF6B717B),
+    outlineVariant = Color(0xFF2C3239),
+)
+
+// Kaca: terang berembun, putih dan abu lembut
+private fun ColorScheme.meloFrost() = copy(
+    primary = Color(0xFF2B2D33),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFDADDE4),
+    onPrimaryContainer = Color(0xFF17181C),
+    secondary = Color(0xFF5B606B),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE3E6EC),
+    onSecondaryContainer = Color(0xFF17181C),
+    background = Color(0xFFF1F3F7),
+    onBackground = Color(0xFF15171B),
+    surface = Color(0xFFF1F3F7),
+    onSurface = Color(0xFF15171B),
+    surfaceVariant = Color(0xFFE3E6EC),
+    onSurfaceVariant = Color(0xFF3D4049),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF7F8FB),
+    surfaceContainer = Color(0xFFEEF0F5),
+    surfaceContainerHigh = Color(0xFFF9FAFC),
+    surfaceContainerHighest = Color.White,
+    outline = Color(0xFF8D93A1),
+    outlineVariant = Color(0xFFD3D7DF),
+)
+
 @Composable
 fun MetrolistTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -57,7 +110,21 @@ fun MetrolistTheme(
         specVersion = ColorSpec.SpecVersion.SPEC_2025,
         style = if (isMuzzDefault) PaletteStyle.Monochrome else PaletteStyle.TonalSpot,
     )
-    val baseColorScheme = if (isMuzzDefault && !darkTheme) generated.muzzLight() else generated
+    val (template) = rememberEnumPreference(MeloflowGlassTemplateKey, MeloflowGlassTemplate.STANDAR)
+    val (strengthLevel) = rememberPreference(MeloflowGlassStrengthKey, 1)
+    val glass =
+        glassStrengthLevels[strengthLevel.coerceIn(0, 2)] *
+            when (template) {
+                MeloflowGlassTemplate.LIQUID -> 0.9f
+                MeloflowGlassTemplate.KACA -> 1.1f
+                else -> 1f
+            }
+    val baseColorScheme =
+        when (template) {
+            MeloflowGlassTemplate.LIQUID -> generated.meloLiquid()
+            MeloflowGlassTemplate.KACA -> generated.meloFrost()
+            else -> if (isMuzzDefault && !darkTheme) generated.muzzLight() else generated
+        }
 
     val colorScheme = remember(baseColorScheme, pureBlack, darkTheme) {
         if (darkTheme && pureBlack) {
@@ -67,11 +134,13 @@ fun MetrolistTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = AppTypography,
-        content = content
-    )
+    CompositionLocalProvider(LocalMeloflowGlass provides glass) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = AppTypography,
+            content = content
+        )
+    }
 }
 
 fun Bitmap.extractThemeColor(): Color {

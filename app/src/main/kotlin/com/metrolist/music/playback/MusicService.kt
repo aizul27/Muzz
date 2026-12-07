@@ -4107,7 +4107,7 @@ class MusicService :
      */
     private fun ensureStartedAsForegroundOrStop(): Boolean =
         startForegroundSafely(
-            notification = createFallbackForegroundNotification(),
+            notification = latestMediaNotification ?: createFallbackForegroundNotification(),
             deniedMessage = "Foreground service start not allowed; stopping service to avoid ANR",
             failureMessage = "Failed to enter foreground; stopping service to avoid ANR",
         )
@@ -4288,6 +4288,7 @@ class MusicService :
     // ---------------------------------------------------------------------
     private var muzzNotifJob: Job? = null
     private var muzzArtKey: String? = null
+    private var muzzLastKey: String? = null
     private var muzzArt: android.graphics.Bitmap? = null
     private var muzzPlatformSession: android.media.session.MediaSession? = null
 
@@ -4401,6 +4402,11 @@ class MusicService :
                 ).build(),
         )
         platformSession.isActive = true
+
+        // Jangan pasang ulang kalau isinya sama dan kartu kita masih tampil
+        val key = "${item.mediaId}|$playing|${md.title}|${md.artist}|${muzzArt != null}"
+        if (key == muzzLastKey && extras != null && extras.getBoolean("muzz_own", false)) return
+        muzzLastKey = key
 
         fun action(
             icon: Int,

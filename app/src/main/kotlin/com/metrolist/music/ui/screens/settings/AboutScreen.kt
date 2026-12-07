@@ -278,7 +278,14 @@ fun AboutScreen(navController: NavController) {
             verticalAlignment = Alignment.CenterVertically,
             modifier =
                 Modifier
-                    .windowInsetsPadding(windowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color(0xF5070A0C),
+                            0.75f to Color(0xE6070A0C),
+                            1f to Color.Transparent,
+                        ),
+                    ).windowInsetsPadding(windowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .height(56.dp)
                     .padding(horizontal = 8.dp),
         ) {

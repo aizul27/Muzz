@@ -31,6 +31,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastAny
+import com.metrolist.music.ui.theme.LocalMeloflowGlass
 
 /**
  * Permukaan "liquid glass" Muzz: lapisan kaca bening bertumpuk,
@@ -45,7 +46,11 @@ fun Modifier.muzzGlassSurface(
     tintAlpha: Float = 0.78f,
     elevation: Dp = 10.dp,
     borderWidth: Dp = 1.dp,
-): Modifier = this
+): Modifier = composed {
+    val k = LocalMeloflowGlass.current
+    val base = (tintAlpha * k).coerceIn(0.05f, 0.97f)
+    val shine = k.coerceIn(0.6f, 1.35f)
+    this
     .then(
         if (elevation > 0.dp) {
             Modifier.shadow(
@@ -64,8 +69,8 @@ fun Modifier.muzzGlassSurface(
     .background(
         Brush.verticalGradient(
             listOf(
-                tint.copy(alpha = (tintAlpha + 0.12f).coerceAtMost(0.96f)),
-                tint.copy(alpha = (tintAlpha - 0.10f).coerceAtLeast(0.30f)),
+                tint.copy(alpha = (base + 0.12f).coerceAtMost(0.96f)),
+                tint.copy(alpha = (base - 0.10f).coerceAtLeast(0.04f)),
             ),
         ),
     )
@@ -74,14 +79,14 @@ fun Modifier.muzzGlassSurface(
         drawContent()
         drawRect(
             Brush.verticalGradient(
-                0f to Color.White.copy(alpha = 0.20f),
+                0f to Color.White.copy(alpha = 0.20f * shine),
                 0.45f to Color.White.copy(alpha = 0.02f),
-                1f to Color.White.copy(alpha = 0.07f),
+                1f to Color.White.copy(alpha = 0.07f * shine),
             ),
         )
         drawRect(
             Brush.linearGradient(
-                0f to Color.White.copy(alpha = 0.16f),
+                0f to Color.White.copy(alpha = 0.16f * shine),
                 0.35f to Color.Transparent,
                 start = Offset.Zero,
                 end = Offset(size.width, size.height),
@@ -92,12 +97,13 @@ fun Modifier.muzzGlassSurface(
     .border(
         borderWidth,
         Brush.linearGradient(
-            0f to Color.White.copy(alpha = 0.75f),
+            0f to Color.White.copy(alpha = (0.75f * shine).coerceAtMost(1f)),
             0.5f to Color.White.copy(alpha = 0.06f),
-            1f to Color.White.copy(alpha = 0.40f),
+            1f to Color.White.copy(alpha = (0.40f * shine).coerceAtMost(1f)),
         ),
         shape,
     )
+}
 
 /** Animasi halus saat disentuh: mengecil sedikit lalu kembali. Tidak mengambil alih sentuhan. */
 fun Modifier.muzzPressScale(pressedScale: Float = 0.97f): Modifier = composed {

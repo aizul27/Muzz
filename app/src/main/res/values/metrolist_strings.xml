@@ -1023,4 +1023,22 @@
     <string name="stream_source_web_creator_desc">Creator web client.</string>
     <string name="stream_source_android_creator">ANDROID_CREATOR</string>
     <string name="stream_source_android_creator_desc">Android creator client. Off by default; needs DroidGuard.</string>
+
+    <!-- Meloflow: halaman Tentang -->
+    <string name="about_tagline">MUSIC. YOUR WAY</string>
+    <string name="about_version">Versi %1$s</string>
+    <string name="about_check_update">Periksa pembaruan</string>
+    <string name="about_notify_update">Beri tahu saat ada pembaruan</string>
+    <string name="about_developer_role">Developer &amp; Creator</string>
+    <string name="about_social">Media sosial</string>
+    <string name="about_coffee">Traktir kopi</string>
+    <string name="about_coffee_sub">Dukung pengembang Meloflow</string>
+    <string name="about_qris_title">Traktir kopi lewat QRIS</string>
+    <string name="about_qris_hint">Buka aplikasi bank atau e-wallet, lalu pindai kode ini.</string>
+    <string name="about_close">Tutup</string>
+    <string name="about_license">Lisensi sumber terbuka</string>
+    <string name="about_license_desc">GPL-3.0, tanpa jaminan apa pun</string>
+    <string name="about_based_on">Berbasis Metrolist</string>
+    <string name="about_based_on_desc">Karya Mo Agamy dan para kontributor</string>
+    <string name="about_source">Kode sumber Meloflow</string>
 </resources>

@@ -57,6 +57,15 @@ import com.metrolist.music.constants.PlayerBackgroundStyle
 import com.metrolist.music.constants.PlayerBackgroundStyleKey
 import com.metrolist.music.constants.SelectedThemeColorKey
 import com.metrolist.music.ui.component.IconButton
+import com.metrolist.music.ui.player.MeloflowBarLyricsKey
+import com.metrolist.music.ui.player.MeloflowBarQueueKey
+import com.metrolist.music.ui.player.MeloflowBarRepeatKey
+import com.metrolist.music.ui.player.MeloflowBarShareKey
+import com.metrolist.music.ui.player.MeloflowBarShuffleKey
+import com.metrolist.music.ui.player.MeloflowBarTimerKey
+import com.metrolist.music.ui.player.MeloflowRefStyleKey
+import com.metrolist.music.ui.player.MeloflowShowOutputKey
+import com.metrolist.music.ui.player.MeloflowShowVolumeKey
 import com.metrolist.music.ui.theme.DefaultThemeColor
 import com.metrolist.music.ui.utils.backToMain
 import com.metrolist.music.utils.rememberEnumPreference
@@ -80,6 +89,15 @@ fun ThemeScreen(
     val (dynamic, setDynamic) = rememberPreference(DynamicThemeKey, defaultValue = true)
     val (colorInt, setColorInt) = rememberPreference(SelectedThemeColorKey, DefaultThemeColor.toArgb())
     val (style, setStyle) = rememberEnumPreference(PlayerBackgroundStyleKey, PlayerBackgroundStyle.DEFAULT)
+    val (refStyle, setRefStyle) = rememberPreference(MeloflowRefStyleKey, true)
+    val (barLyrics, setBarLyrics) = rememberPreference(MeloflowBarLyricsKey, true)
+    val (barQueue, setBarQueue) = rememberPreference(MeloflowBarQueueKey, true)
+    val (barShare, setBarShare) = rememberPreference(MeloflowBarShareKey, true)
+    val (barTimer, setBarTimer) = rememberPreference(MeloflowBarTimerKey, true)
+    val (barShuffle, setBarShuffle) = rememberPreference(MeloflowBarShuffleKey, false)
+    val (barRepeat, setBarRepeat) = rememberPreference(MeloflowBarRepeatKey, false)
+    val (showVolume, setShowVolume) = rememberPreference(MeloflowShowVolumeKey, true)
+    val (showOutput, setShowOutput) = rememberPreference(MeloflowShowOutputKey, true)
     val insets = LocalPlayerAwareWindowInsets.current
 
     fun pick(color: Color) {
@@ -107,6 +125,31 @@ fun ThemeScreen(
                 ).forEach { (name, value) ->
                     Choice(name, style == value, Modifier.weight(1f)) { setStyle(value) }
                 }
+            }
+        }
+
+        Section("Tampilan tombol pemutar") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Choice("Referensi", refStyle, Modifier.weight(1f)) { setRefStyle(true) }
+                Choice("Klasik kaca", !refStyle, Modifier.weight(1f)) { setRefStyle(false) }
+            }
+            Text("Gaya Referensi: tombol hati dan titik tiga bulat, baris volume, dan ikon polos di bawah.")
+        }
+
+        Section("Isi baris ikon bawah (gaya Referensi)") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Choice("Lirik", barLyrics, Modifier.weight(1f)) { setBarLyrics(!barLyrics) }
+                Choice("Antrean", barQueue, Modifier.weight(1f)) { setBarQueue(!barQueue) }
+                Choice("Bagikan", barShare, Modifier.weight(1f)) { setBarShare(!barShare) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Choice("Timer", barTimer, Modifier.weight(1f)) { setBarTimer(!barTimer) }
+                Choice("Acak", barShuffle, Modifier.weight(1f)) { setBarShuffle(!barShuffle) }
+                Choice("Ulang", barRepeat, Modifier.weight(1f)) { setBarRepeat(!barRepeat) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Choice("Volume", showVolume, Modifier.weight(1f)) { setShowVolume(!showVolume) }
+                Choice("Tombol bluetooth", showOutput, Modifier.weight(1f)) { setShowOutput(!showOutput) }
             }
         }
 

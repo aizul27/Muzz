@@ -75,6 +75,7 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun BackupAndRestore(
     navController: NavController,
+    importOnly: Boolean = false,
     viewModel: BackupRestoreViewModel = hiltViewModel(),
 ) {
     var importedTitle by remember { mutableStateOf("") }
@@ -174,6 +175,17 @@ fun BackupAndRestore(
             ),
         )
 
+        if (importOnly) {
+            MeloflowImportCards(
+                onCsv = {
+                    importPlaylistFromCsv.launch(
+                        arrayOf("text/csv", "text/comma-separated-values", "application/csv", "text/plain"),
+                    )
+                },
+                onM3u = { importM3uLauncherOnline.launch(arrayOf("audio/*")) },
+                onLogin = { navController.navigate("login") },
+            )
+        } else {
         val appName = stringResource(R.string.app_name)
         Material3SettingsGroup(
             items =
@@ -215,10 +227,11 @@ fun BackupAndRestore(
                     ),
                 ),
         )
+        }
     }
 
     TopAppBar(
-        title = { Text(stringResource(R.string.backup_restore)) },
+        title = { Text(if (importOnly) "Impor playlist" else stringResource(R.string.backup_restore)) },
         navigationIcon = {
             IconButton(
                 onClick = navController::navigateUp,

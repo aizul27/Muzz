@@ -160,6 +160,11 @@ fun SettingsScreen(
                     icon = painterResource(R.drawable.restore),
                     title = { Text(stringResource(R.string.backup_restore)) },
                     onClick = { navController.navigate("settings/backup_restore") }
+                ),
+                Material3SettingsItem(
+                    icon = painterResource(R.drawable.playlist_add),
+                    title = { Text("Impor playlist") },
+                    onClick = { navController.navigate("settings/import_playlist") }
                 )
             )
         )

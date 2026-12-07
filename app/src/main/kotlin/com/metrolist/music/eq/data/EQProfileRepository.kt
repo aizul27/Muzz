@@ -60,10 +60,28 @@ class EQProfileRepository @Inject constructor(
         private const val TAG = "EQProfileRepository"
         private const val KEY_PROFILES = "eq_profiles"
         private const val KEY_ACTIVE_PROFILE_ID = "active_profile_id"
+        private const val KEY_TEMPLATES_SEEDED = "meloflow_templates_v1"
     }
 
     init {
         loadProfiles()
+        seedMeloflowTemplates()
+    }
+
+    /** Pasang template suara Meloflow satu kali saja (tidak muncul lagi kalau sudah dihapus). */
+    private fun seedMeloflowTemplates() {
+        if (prefs.getBoolean(KEY_TEMPLATES_SEEDED, false)) return
+        try {
+            val existing = _profiles.value
+            val merged = existing + MeloflowEqPresets.all.filter { t -> existing.none { it.id == t.id } }
+            prefs.edit {
+                putString(KEY_PROFILES, json.encodeToString<List<SavedEQProfile>>(merged))
+                putBoolean(KEY_TEMPLATES_SEEDED, true)
+            }
+            _profiles.value = merged
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "Gagal memasang template Meloflow")
+        }
     }
 
     /**

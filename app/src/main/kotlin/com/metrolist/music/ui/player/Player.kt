@@ -240,6 +240,9 @@ fun BottomSheetPlayer(
     )
     // Muzz: mode ART di layar tegak = sampul penuh ala referensi (warna ikut gradient lagu)
     val (muzzDiscMode) = rememberPreference(MuzzDiscModeKey, false)
+    val (meloRefStyle) = rememberPreference(MeloflowRefStyleKey, true)
+    val (meloShowVolume) = rememberPreference(MeloflowShowVolumeKey, true)
+    val (meloShowOutput) = rememberPreference(MeloflowShowOutputKey, true)
     val muzzArtBackdrop = !muzzDiscMode &&
         LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
     val playerBackground = if (muzzArtBackdrop) PlayerBackgroundStyle.GRADIENT else playerBackgroundPref
@@ -1136,7 +1139,17 @@ fun BottomSheetPlayer(
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                if (useNewPlayerDesign) {
+                if (useNewPlayerDesign && meloRefStyle && !showInlineLyrics) {
+                    val meloIsEpisode = currentSong?.song?.isEpisode == true
+                    val meloIsFavorite = if (meloIsEpisode) currentSong?.song?.inLibrary != null else currentSong?.song?.liked == true
+                    MeloflowTitleActions(
+                        mediaMetadata = mediaMetadata,
+                        state = state,
+                        isFavorite = meloIsFavorite,
+                        textButtonColor = textButtonColor,
+                        onToggleLike = playerConnection::toggleLike,
+                    )
+                } else if (useNewPlayerDesign) {
                     val shareShape =
                         RoundedCornerShape(
                             topStart = 50.dp,
@@ -1840,6 +1853,11 @@ fun BottomSheetPlayer(
                                 )
                             }
                         }
+                    }
+
+                    if (meloRefStyle && meloShowVolume) {
+                        Spacer(Modifier.height(16.dp))
+                        MeloflowVolumeRow(tint = TextBackgroundColor, showOutput = meloShowOutput)
                     }
                 }
             }

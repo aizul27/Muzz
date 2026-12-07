@@ -264,7 +264,50 @@ fun Queue(
             Box(Modifier.fillMaxSize().background(Color.Unspecified))
         },
         collapsedContent = {
-            if (useNewPlayerDesign) {
+            val (meloRefStyle) = rememberPreference(MeloflowRefStyleKey, true)
+            if (useNewPlayerDesign && meloRefStyle) {
+                val meloShuffleOn by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle()
+                val meloIdleTint =
+                    when (playerBackground) {
+                        PlayerBackgroundStyle.BLUR, PlayerBackgroundStyle.GRADIENT -> Color.White
+                        PlayerBackgroundStyle.DEFAULT -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                    }
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 12.dp)
+                            .windowInsetsPadding(
+                                WindowInsets.systemBars.only(
+                                    WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal,
+                                ),
+                            ),
+                ) {
+                    MeloflowBottomBar(
+                        showInlineLyrics = showInlineLyrics,
+                        onToggleLyrics = { onToggleLyrics() },
+                        onQueue = { state.expandSoft() },
+                        timerActive = sleepTimerEnabled,
+                        timerText = if (sleepTimerEnabled) makeTimeString(sleepTimerTimeLeft) else null,
+                        onTimer = {
+                            if (sleepTimerEnabled) {
+                                playerConnection.service.sleepTimer?.clear()
+                            } else {
+                                showSleepTimerDialog = true
+                            }
+                        },
+                        shareId = mediaMetadata?.id,
+                        shuffleOn = meloShuffleOn,
+                        onShuffle = { playerConnection.player.shuffleModeEnabled = !meloShuffleOn },
+                        repeatIcon = if (repeatMode == Player.REPEAT_MODE_ONE) R.drawable.repeat_one else R.drawable.repeat,
+                        repeatActive = repeatMode != Player.REPEAT_MODE_OFF,
+                        onRepeat = { playerConnection.player.toggleRepeatMode() },
+                        activeTint = textButtonColor,
+                        idleTint = meloIdleTint,
+                        controlsEnabled = !isListenTogetherGuest,
+                    )
+                }
+            } else if (useNewPlayerDesign) {
                 // New design
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),

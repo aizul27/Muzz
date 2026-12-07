@@ -6,6 +6,16 @@
 
 package com.metrolist.music.ui.screens.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -89,6 +99,34 @@ fun AboutScreen(
                 )
             },
         )
+
+        Spacer(Modifier.height(24.dp))
+
+        // Log diagnostik sementara untuk mencari penyebab lagu mati sendiri
+        val context = LocalContext.current
+        val logPrefs = remember { context.getSharedPreferences("muzz_log", Context.MODE_PRIVATE) }
+        var logText by remember { mutableStateOf(logPrefs.getString("log", "") ?: "") }
+        ElevatedCard(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Log diagnostik (sementara)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (logText.isBlank()) "Belum ada catatan." else logText,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Row {
+                    TextButton(onClick = { logText = logPrefs.getString("log", "") ?: "" }) { Text("Segarkan") }
+                    TextButton(onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("Muzz log", logText))
+                    }) { Text("Salin") }
+                    TextButton(onClick = {
+                        logPrefs.edit().clear().apply()
+                        logText = ""
+                    }) { Text("Hapus") }
+                }
+            }
+        }
 
         Spacer(Modifier.height(48.dp))
     }

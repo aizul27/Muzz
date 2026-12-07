@@ -30,6 +30,7 @@ import com.metrolist.music.ui.screens.artist.ArtistItemsScreen
 import com.metrolist.music.ui.screens.artist.ArtistScreen
 import com.metrolist.music.ui.screens.artist.ArtistSongsScreen
 import com.metrolist.music.ui.screens.equalizer.EqScreen
+import com.metrolist.music.ui.screens.equalizer.MeloflowEqEditorScreen
 import com.metrolist.music.ui.screens.equalizer.wizard.WizardScreen
 import com.metrolist.music.ui.screens.library.LibraryScreen
 import com.metrolist.music.ui.screens.playlist.AutoPlaylistScreen
@@ -423,6 +424,12 @@ fun NavGraphBuilder.navigationBuilder(
 
     composable("equalizer") {
         EqScreen()
+    }
+
+    composable("eq_editor") {
+        MeloflowEqEditorScreen(onNavigateBack = {
+            navController.popBackStack()
+        })
     }
 
     composable("eq_wizard") {

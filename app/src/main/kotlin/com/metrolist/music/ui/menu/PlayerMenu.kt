@@ -387,6 +387,8 @@ fun PlayerMenu(
             )
         }
 
+        item { MeloMenuLabel("Lagu") }
+
         item {
             // Check if this is a podcast episode (album ID doesn't start with MPREb_)
             val isPodcast = mediaMetadata.album?.let { !it.id.startsWith("MPREb_") } ?: false
@@ -669,6 +671,8 @@ fun PlayerMenu(
         }
 
         item { Spacer(modifier = Modifier.height(12.dp)) }
+
+        item { MeloMenuLabel("Suara") }
 
         item {
             Material3MenuGroup(
@@ -2107,4 +2111,18 @@ fun ListenTogetherDialog(
             }
         }
     }
+}
+
+@Composable
+private fun MeloMenuLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+    )
 }

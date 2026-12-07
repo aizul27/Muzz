@@ -2639,6 +2639,19 @@ class MusicService :
         playWhenReady: Boolean,
         reason: Int,
     ) {
+        if (!playWhenReady) {
+            val alasan =
+                when (reason) {
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST -> "tombol jeda"
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS -> "aplikasi lain mengambil audio"
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY -> "headset/speaker terputus"
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE -> "perintah dari luar (notifikasi/headset)"
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM -> "lagu selesai"
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_SUPPRESSED_TOO_LONG -> "ditahan terlalu lama"
+                    else -> "kode $reason"
+                }
+            muzzDebugToast("Berhenti: $alasan")
+        }
         // Safety net: if local player tries to start while casting, immediately pause it
         if (playWhenReady && castConnectionHandler?.isCasting?.value == true) {
             player.pause()
@@ -2987,6 +3000,7 @@ class MusicService :
             .tag(TAG)
             .w(error, "Player error occurred for $mediaId: errorCode=${error.errorCode}, message=${error.message}")
         reportException(error)
+        muzzDebugToast("Error: ${error.errorCodeName}")
 
         if (mediaId != null && hasExceededRetryLimit(mediaId)) {
             Timber.tag(TAG).w("Song $mediaId has exceeded retry limit, skipping")
@@ -4178,6 +4192,7 @@ class MusicService :
 
     override fun onDestroy() {
         isRunning = false
+        muzzDebugToast("Layanan pemutar dimatikan")
 
         if (!::player.isInitialized) {
             try {
@@ -4440,6 +4455,11 @@ class MusicService :
             failureMessage = "Muzz notification: failed to post",
             stopOnFailure = false,
         )
+    }
+
+    // Diagnostik sementara: tampilkan alasan pemutaran berhenti (untuk dikirim sebagai screenshot)
+    private fun muzzDebugToast(text: String) {
+        runCatching { Toast.makeText(applicationContext, "Muzz • $text", Toast.LENGTH_LONG).show() }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = mediaSession

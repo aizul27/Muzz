@@ -2475,6 +2475,7 @@ class MusicService :
         mediaItem: MediaItem?,
         reason: Int,
     ) {
+        muzzDebugToast("pindah lagu alasan=$reason (1=otomatis,2=seek,3=daftar berubah) -> " + mediaItem?.mediaMetadata?.title)
         refreshMuzzNotification()
         // The track that was playing before this transition only gets marked as
         // "fully cached" if it advanced AUTOmatically (i.e. it actually finished),
@@ -2577,6 +2578,10 @@ class MusicService :
     override fun onPlaybackStateChanged(
         @Player.State playbackState: Int,
     ) {
+        muzzDebugToast(
+            "status=" + when (playbackState) { 1 -> "IDLE"; 2 -> "BUFFERING"; 3 -> "READY"; 4 -> "ENDED"; else -> "?" } +
+                " lagu=" + player.currentMediaItem?.mediaMetadata?.title,
+        )
         refreshMuzzNotification()
         updateInitialBufferRecovery(playbackState)
 
@@ -3000,7 +3005,7 @@ class MusicService :
             .tag(TAG)
             .w(error, "Player error occurred for $mediaId: errorCode=${error.errorCode}, message=${error.message}")
         reportException(error)
-        muzzDebugToast("Error: ${error.errorCodeName}")
+        muzzDebugToast("Error: ${error.errorCodeName} ${error.message}")
 
         if (mediaId != null && hasExceededRetryLimit(mediaId)) {
             Timber.tag(TAG).w("Song $mediaId has exceeded retry limit, skipping")
@@ -4231,6 +4236,7 @@ class MusicService :
         abandonAudioFocus()
         closeAudioEffectSession()
         mediaLibrarySessionCallback.release()
+        muzzWatchdog?.cancel()
         muzzPlatformSession?.release()
         muzzPlatformSession = null
         mediaSession?.release()
@@ -4250,6 +4256,7 @@ class MusicService :
     override fun onBind(intent: Intent?) = super.onBind(intent) ?: binder
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        muzzDebugToast("Aplikasi digeser dari aplikasi terbaru")
         if (dataStore.get(StopMusicOnTaskClearKey, false)) {
             if (!::player.isInitialized) {
                 stopSelf()
@@ -4300,7 +4307,27 @@ class MusicService :
         refreshMuzzNotification()
     }
 
+    private var muzzWatchdog: Job? = null
+
+    private fun startMuzzWatchdog() {
+        if (muzzWatchdog?.isActive == true) return
+        muzzWatchdog =
+            scope.launch {
+                while (true) {
+                    delay(8000)
+                    if (player.currentMediaItem == null) continue
+                    val nm = getSystemService(NotificationManager::class.java) ?: continue
+                    if (nm.activeNotifications.none { it.id == NOTIFICATION_ID }) {
+                        muzzDebugToast("Kartu hilang, dipasang ulang")
+                        muzzLastKey = null
+                        runCatching { postMuzzMediaNotification() }
+                    }
+                }
+            }
+    }
+
     private fun refreshMuzzNotification() {
+        startMuzzWatchdog()
         muzzNotifJob?.cancel()
         muzzNotifJob =
             scope.launch {
@@ -4330,9 +4357,6 @@ class MusicService :
                 ?.notification
         val extras = posted?.extras
         // Notifikasi Media3 sudah tampil dengan benar: biarkan saja
-        if (extras != null && extras.containsKey("android.mediaSession") && !extras.getBoolean("muzz_own", false)) {
-            return
-        }
         val item = player.currentMediaItem ?: return
         val md = item.mediaMetadata
 
@@ -4433,7 +4457,7 @@ class MusicService :
                         PendingIntent.FLAG_IMMUTABLE,
                     ),
                 ).setOnlyAlertOnce(true)
-                .setOngoing(playing)
+                .setOngoing(true)
                 .setShowWhen(false)
                 .setVisibility(android.app.Notification.VISIBILITY_PUBLIC)
                 .setCategory(android.app.Notification.CATEGORY_TRANSPORT)
@@ -4463,9 +4487,14 @@ class MusicService :
         )
     }
 
-    // Diagnostik sementara: tampilkan alasan pemutaran berhenti (untuk dikirim sebagai screenshot)
+    // Diagnostik sementara: catat kejadian pemutaran ke log yang bisa disalin dari halaman Tentang
     private fun muzzDebugToast(text: String) {
-        runCatching { Toast.makeText(applicationContext, "Muzz • $text", Toast.LENGTH_LONG).show() }
+        runCatching {
+            val prefs = getSharedPreferences("muzz_log", MODE_PRIVATE)
+            val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date())
+            val lines = (prefs.getString("log", "") ?: "").split("\n").filter { it.isNotBlank() } + "$time $text"
+            prefs.edit().putString("log", lines.takeLast(60).joinToString("\n")).apply()
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = mediaSession
@@ -4474,6 +4503,18 @@ class MusicService :
         session: MediaSession,
         startInForegroundRequired: Boolean,
     ) {
+        // Muzz: selama ada lagu di antrean, kartu Muzz yang menjaga layanan tetap foreground.
+        // Media3 tidak dibiarkan menurunkan status foreground / menghapus kartu saat lagu berganti.
+        if (player.currentMediaItem != null) {
+            muzzNotifJob?.cancel()
+            muzzNotifJob =
+                scope.launch {
+                    runCatching { postMuzzMediaNotification() }
+                        .onFailure { Timber.tag(TAG).w(it, "Muzz media notification failed") }
+                }
+            startMuzzWatchdog()
+            return
+        }
         try {
             super.onUpdateNotification(session, startInForegroundRequired)
         } catch (e: ForegroundServiceStartNotAllowedException) {

@@ -390,6 +390,10 @@ fun NavGraphBuilder.navigationBuilder(
         BackupAndRestore(navController)
     }
 
+    composable("settings/import_playlist") {
+        BackupAndRestore(navController, importOnly = true)
+    }
+
     composable("settings/integrations") {
         IntegrationScreen(navController)
     }

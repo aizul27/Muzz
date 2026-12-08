@@ -336,7 +336,7 @@ internal val MeloflowBtDelayKey = intPreferencesKey("meloflowBtLyricDelay")
 private fun isBtType(type: Int): Boolean =
     type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
         type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-        (Build.VERSION.SDK_INT >= 31 && (type == AudioDeviceInfo.TYPE_BLE_HEADSET || type == AudioDeviceInfo.TYPE_BLE_SPEAKER))
+        (Build.VERSION.SDK_INT >= 31 && (type == AudioDeviceInfo.TYPE_BLE_HEADSET))
 
 /** Nama perangkat keluaran audio yang sedang terhubung lewat Bluetooth, atau null kalau tidak ada. */
 internal fun meloflowBluetoothOutputName(context: Context): String? =
@@ -404,7 +404,7 @@ internal fun MeloflowAudioOutputSheet(tint: Color) {
     val maxVolume = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
 
     var devices by remember { mutableStateOf(listOutputDevices(context)) }
-    var chosenId by remember { mutableStateOf<Int?>(playerConnection.player.preferredAudioDevice?.id) }
+    var chosenId by remember { mutableStateOf<Int?>(null) }
     var volume by remember { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume) }
     var message by remember { mutableStateOf<String?>(null) }
 

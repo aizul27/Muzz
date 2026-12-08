@@ -3025,6 +3025,12 @@ class MusicService :
                 return
             }
 
+            isContainerParsingError(error) -> {
+                Timber.tag(TAG).d("Container parsing error (${error.errorCode}), clearing cache and retrying")
+                handleContainerParsingError(mediaId)
+                return
+            }
+
             isRangeNotSatisfiableError(error) -> {
                 Timber.tag(TAG).d("Range Not Satisfiable (416) detected, performing strict recovery")
                 handleRangeNotSatisfiableError(mediaId)
@@ -3202,6 +3208,38 @@ class MusicService :
                     Timber.tag(TAG).e(e, "Error during AudioTrack error recovery")
                     handleFinalFailure()
                 }
+            }
+    }
+
+    /** Meloflow: format audio rusak (misalnya 3001) biasanya karena cache campur dua format. */
+    private fun isContainerParsingError(error: PlaybackException): Boolean =
+        error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED ||
+            error.errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
+
+    /** Hapus cache lagu itu, ambil aliran baru, lalu lanjut dari posisi yang sama. */
+    private fun handleContainerParsingError(mediaId: String?) {
+        if (mediaId == null) {
+            handleFinalFailure()
+            return
+        }
+
+        incrementRetryCount(mediaId)
+
+        retryJob?.cancel()
+        retryJob =
+            scope.launch {
+                val currentPosition = player.currentPosition
+                val currentIndex = player.currentMediaItemIndex
+
+                performAggressiveCacheClear(mediaId)
+
+                delay(RETRY_DELAY_MS)
+
+                player.seekTo(currentIndex, currentPosition)
+                player.prepare()
+                player.play()
+
+                Timber.tag(TAG).d("Retrying $mediaId after container error (from ${currentPosition}ms)")
             }
     }
 

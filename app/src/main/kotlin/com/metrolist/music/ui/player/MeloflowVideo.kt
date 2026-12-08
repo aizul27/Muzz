@@ -103,7 +103,12 @@ internal fun MeloflowVideoView(
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
-                    WebView(ctx).apply {
+                    // WebView bisa gagal dibuat di sebagian HP (misal dipakai dua proses sekaligus). Jangan sampai membuat aplikasi crash.
+                    val created = runCatching { WebView(ctx) }.getOrNull()
+                    if (created == null) {
+                        failed = true
+                        android.view.View(ctx)
+                    } else created.apply {
                         setBackgroundColor(android.graphics.Color.BLACK)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
@@ -124,7 +129,9 @@ internal fun MeloflowVideoView(
                             },
                             "A",
                         )
-                        loadDataWithBaseURL("https://www.youtube.com", videoHtml(videoId), "text/html", "utf-8", null)
+                        runCatching {
+                            loadDataWithBaseURL("https://www.youtube.com", videoHtml(videoId), "text/html", "utf-8", null)
+                        }.onFailure { failed = true }
                         web = this
                     }
                 },

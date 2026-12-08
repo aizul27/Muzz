@@ -52,7 +52,12 @@ import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.R
+import com.metrolist.innertube.YouTube
+import com.metrolist.innertube.utils.completed
+import com.metrolist.music.LocalDatabase
 import com.metrolist.music.db.entities.Song
+import com.metrolist.music.models.toMediaMetadata
+import com.metrolist.music.ui.menu.ImportPlaylistDialog
 import com.metrolist.music.ui.component.DefaultDialog
 import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.component.Material3SettingsGroup
@@ -68,6 +73,7 @@ import com.metrolist.music.viewmodels.ConvertedSongLog
 import com.metrolist.music.viewmodels.CsvImportState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -110,6 +116,13 @@ fun BackupAndRestore(
 
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val database = LocalDatabase.current
+
+    // Impor lewat link
+    var urlLoading by remember { mutableStateOf(false) }
+    var urlError by remember { mutableStateOf<String?>(null) }
+    var ytImportId by remember { mutableStateOf<String?>(null) }
+    var ytImportTitle by remember { mutableStateOf("") }
 
     val backupLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -177,13 +190,33 @@ fun BackupAndRestore(
 
         if (importOnly) {
             MeloflowImportCards(
-                onCsv = {
-                    importPlaylistFromCsv.launch(
-                        arrayOf("text/csv", "text/comma-separated-values", "application/csv", "text/plain"),
-                    )
+                loading = urlLoading,
+                error = urlError,
+                onImport = { link ->
+                    urlError = null
+                    urlLoading = true
+                    coroutineScope.launch {
+                        when (val result = MeloflowUrlImporter.resolve(link)) {
+                            is UrlImportResult.Matched -> {
+                                importedTitle = result.title
+                                importedSongs.clear()
+                                importedSongs.addAll(result.songs)
+                                showChoosePlaylistDialogOnline = true
+                            }
+                            is UrlImportResult.YouTubeList -> {
+                                ytImportTitle =
+                                    runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            YouTube.playlist(result.playlistId).getOrNull()?.playlist?.title
+                                        }
+                                    }.getOrNull() ?: "Playlist YouTube Music"
+                                ytImportId = result.playlistId
+                            }
+                            is UrlImportResult.Failure -> urlError = result.message
+                        }
+                        urlLoading = false
+                    }
                 },
-                onM3u = { importM3uLauncherOnline.launch(arrayOf("audio/*")) },
-                onLogin = { navController.navigate("login") },
             )
         } else {
         val appName = stringResource(R.string.app_name)
@@ -243,6 +276,26 @@ fun BackupAndRestore(
                 )
             }
         },
+    )
+
+    ImportPlaylistDialog(
+        isVisible = ytImportId != null,
+        onGetSong = {
+            val allSongs =
+                YouTube
+                    .playlist(ytImportId.orEmpty())
+                    .completed()
+                    .getOrNull()
+                    ?.songs
+                    .orEmpty()
+                    .map { it.toMediaMetadata() }
+            database.withTransaction {
+                allSongs.forEach(::insert)
+            }
+            allSongs.map { it.id }
+        },
+        playlistTitle = ytImportTitle,
+        onDismiss = { ytImportId = null },
     )
 
     AddToPlaylistDialogOnline(

@@ -7,7 +7,6 @@ package com.metrolist.music.ui.screens.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,90 +14,91 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.metrolist.music.ui.component.muzzGlassSurface
 
-/** Kartu panduan impor playlist: Spotify, YouTube Music, Apple Music. Memakai alur impor yang sudah ada. */
+/** Impor playlist lewat link: tempel link YouTube Music, Spotify, atau Apple Music. */
 @Composable
 internal fun MeloflowImportCards(
-    onCsv: () -> Unit,
-    onM3u: () -> Unit,
-    onLogin: () -> Unit,
+    loading: Boolean,
+    error: String?,
+    onImport: (String) -> Unit,
 ) {
+    var link by rememberSaveable { mutableStateOf("") }
+
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        ImportCard(
-            title = "Spotify",
-            steps =
-                listOf(
-                    "Spotify tidak bisa diimpor langsung. Lewat file CSV, ini caranya:",
-                    "1. Ekspor playlist Spotify ke file CSV (misalnya lewat Exportify).",
-                    "2. Tekan tombol di bawah, lalu pilih file CSV-nya.",
-                    "3. Cocokkan kolom judul dan artis, lalu impor.",
-                ),
-            primaryLabel = "Pilih file CSV",
-            onPrimary = onCsv,
+        GlassCard {
+            Text("Tempel link playlist", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = link,
+                onValueChange = { link = it },
+                label = { Text("Link YouTube Music, Spotify, atau Apple Music") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = { onImport(link) },
+                enabled = !loading && link.isNotBlank(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (loading) "Membaca playlist..." else "Impor playlist")
+            }
+            if (error != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        InfoCard(
+            "YouTube Music",
+            "Tempel link playlist-nya. Playlist langsung masuk ke Pustaka lengkap dengan semua lagunya.",
         )
-        ImportCard(
-            title = "YouTube Music",
-            steps =
-                listOf(
-                    "Tidak perlu impor khusus:",
-                    "1. Masuk ke akun YouTube Music kamu.",
-                    "2. Semua playlist-mu otomatis muncul di Pustaka, bagian Playlist.",
-                    "3. Untuk playlist orang lain: buka playlist-nya, tekan titik tiga, lalu pilih Import playlist.",
-                ),
-            primaryLabel = "Masuk akun",
-            onPrimary = onLogin,
+        InfoCard(
+            "Spotify",
+            "Tempel link playlist publik. Daftar lagunya dibaca lalu dicocokkan satu per satu di YouTube Music. Yang terbaca sekitar 100 lagu pertama.",
         )
-        ImportCard(
-            title = "Apple Music",
-            steps =
-                listOf(
-                    "Apple Music juga belum bisa diimpor langsung:",
-                    "1. Ekspor playlist Apple Music ke file CSV atau M3U lewat layanan pemindah playlist (misalnya TuneMyMusic atau Soundiiz).",
-                    "2. Pilih file-nya di bawah.",
-                ),
-            primaryLabel = "Pilih file CSV",
-            onPrimary = onCsv,
-            secondaryLabel = "Pilih file M3U",
-            onSecondary = onM3u,
+        InfoCard(
+            "Apple Music",
+            "Tempel link playlist publik. Lagunya dicocokkan di YouTube Music seperti Spotify. Playlist pribadi tidak bisa dibaca.",
         )
     }
 }
 
 @Composable
-private fun ImportCard(
-    title: String,
-    steps: List<String>,
-    primaryLabel: String,
-    onPrimary: () -> Unit,
-    secondaryLabel: String? = null,
-    onSecondary: (() -> Unit)? = null,
-) {
-    val shape = RoundedCornerShape(24.dp)
+private fun GlassCard(content: @Composable () -> Unit) {
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .muzzGlassSurface(shape, MaterialTheme.colorScheme.primaryContainer, tintAlpha = 0.5f, elevation = 6.dp)
-                .padding(18.dp),
+                .muzzGlassSurface(
+                    RoundedCornerShape(24.dp),
+                    MaterialTheme.colorScheme.primaryContainer,
+                    tintAlpha = 0.5f,
+                    elevation = 6.dp,
+                ).padding(18.dp),
     ) {
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        steps.forEach {
-            Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 4.dp))
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onPrimary) { Text(primaryLabel) }
-            if (secondaryLabel != null && onSecondary != null) {
-                OutlinedButton(onClick = onSecondary) { Text(secondaryLabel) }
-            }
-        }
+        content()
+    }
+}
+
+@Composable
+private fun InfoCard(
+    title: String,
+    text: String,
+) {
+    GlassCard {
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 2.dp))
     }
 }

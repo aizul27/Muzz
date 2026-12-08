@@ -369,87 +369,124 @@ private fun meloflowOutputLabel(context: Context): String {
 internal fun meloflowEffectiveBtDelay(context: Context, delayMs: Int): Int =
     if (delayMs > 0 && meloflowBluetoothOutputName(context) != null) delayMs else 0
 
+private data class OutDev(
+    val info: AudioDeviceInfo,
+    val title: String,
+    val kind: String,
+)
+
+private fun listOutputDevices(context: Context): List<OutDev> =
+    runCatching {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        audio
+            .getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            .mapNotNull { d ->
+                val name = d.productName?.toString().orEmpty()
+                when {
+                    isBtType(d.type) -> OutDev(d, name.ifBlank { "Bluetooth" }, "Bluetooth")
+                    d.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES || d.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ->
+                        OutDev(d, name.ifBlank { "Headset kabel" }, "Headset kabel")
+                    d.type == AudioDeviceInfo.TYPE_USB_HEADSET || d.type == AudioDeviceInfo.TYPE_USB_DEVICE ->
+                        OutDev(d, name.ifBlank { "Perangkat USB" }, "USB")
+                    d.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> OutDev(d, "Speaker HP", "Bawaan")
+                    else -> null
+                }
+            }.distinctBy { it.kind + it.title }
+    }.getOrDefault(emptyList())
+
+/** Pusat Bluetooth: sambungkan perangkat, pilih ke mana suara aplikasi keluar, atur volume. */
 @Composable
 internal fun MeloflowAudioOutputSheet(tint: Color) {
     val context = LocalContext.current
     val playerConnection = LocalPlayerConnection.current ?: return
     val menuState = LocalMenuState.current
-    val song by playerConnection.currentSong.collectAsState(initial = null)
-    var label by remember { mutableStateOf(meloflowOutputLabel(context)) }
+    val audio = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    val maxVolume = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+
+    var devices by remember { mutableStateOf(listOutputDevices(context)) }
+    var chosenId by remember { mutableStateOf<Int?>(playerConnection.player.preferredAudioDevice?.id) }
+    var volume by remember { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVolume) }
+    var message by remember { mutableStateOf<String?>(null) }
+
     LaunchedEffect(Unit) {
         while (true) {
-            label = meloflowOutputLabel(context)
-            delay(1000)
+            devices = listOutputDevices(context)
+            // kalau perangkat pilihan sudah putus, kembali ke otomatis
+            if (chosenId != null && devices.none { it.info.id == chosenId }) {
+                chosenId = null
+                runCatching { playerConnection.player.setPreferredAudioDevice(null) }
+            }
+            delay(1500)
         }
     }
-    val isBt = label.startsWith("Bluetooth")
-    var btDelay by rememberPreference(MeloflowBtDelayKey, 0)
-    var local by remember { mutableFloatStateOf(btDelay.toFloat()) }
-    val songShift = song?.song?.lyricsOffset ?: 0
+
+    fun openBluetoothSettings() {
+        val ok =
+            runCatching {
+                context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.isSuccess
+        if (!ok) message = "Tidak bisa membuka pengaturan Bluetooth di HP ini"
+    }
+
+    val btDevices = devices.filter { it.kind == "Bluetooth" }
 
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
-        Text("Keluaran audio", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
-        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Text("Bluetooth dan audio", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
         Text(
-            if (isBt) "Terhubung. Suara Bluetooth biasanya telat, atur jeda lirik di bawah supaya pas."
-            else "Sambungkan headset atau speaker Bluetooth, lalu ganti perangkat di bawah.",
-            style = MaterialTheme.typography.bodySmall,
+            if (btDevices.isEmpty()) "Belum ada perangkat Bluetooth yang tersambung."
+            else "Tersambung: ${btDevices.joinToString { it.title }}",
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = {
-                val ok =
-                    runCatching {
-                        context.startActivity(
-                            Intent("com.android.settings.panel.action.MEDIA_OUTPUT")
-                                .putExtra("com.android.settings.panel.extra.PACKAGE_NAME", context.packageName)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
-                    }.isSuccess
-                if (!ok) runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                menuState.dismiss()
-            }) { Text("Ganti perangkat") }
-            TextButton(onClick = {
-                runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                menuState.dismiss()
-            }) { Text("Pengaturan Bluetooth") }
-        }
-
-        Spacer(Modifier.height(10.dp))
-        Text("Jeda lirik Bluetooth: ${local.roundToInt()} ms", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        Text(
-            "Lirik ditunda sebanyak ini, hanya saat Bluetooth tersambung. Kalau lirik terasa duluan dari suara, naikkan.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Slider(
-            value = local,
-            onValueChange = { local = it },
-            onValueChangeFinished = { btDelay = (local / 10f).roundToInt() * 10 },
-            valueRange = 0f..1500f,
-        )
+        Spacer(Modifier.height(4.dp))
+        TextButton(onClick = { openBluetoothSettings() }) { Text("Cari dan sambungkan perangkat Bluetooth") }
 
         Spacer(Modifier.height(6.dp))
-        Text("Geser lirik lagu ini: ${songShift} ms", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        Text(
-            "Khusus lagu ini. Minus = lirik tampil lebih lambat, plus = lebih cepat.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf(-500, -100, 100, 500).forEach { d ->
-                TextButton(onClick = {
-                    val s = song?.song ?: return@TextButton
-                    playerConnection.database.query { upsert(s.copy(lyricsOffset = s.lyricsOffset + d)) }
-                }) { Text(if (d > 0) "+$d" else "$d") }
+        Text("Putar suara lewat", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        val rows = listOf<OutDev?>(null) + devices
+        rows.forEach { d ->
+            val selected = if (d == null) chosenId == null else chosenId == d.info.id
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.medium)
+                        .clickable {
+                            runCatching {
+                                playerConnection.player.setPreferredAudioDevice(d?.info)
+                                chosenId = d?.info?.id
+                                message = null
+                            }.onFailure { message = "Gagal memilih perangkat ini" }
+                        }.padding(vertical = 10.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(d?.title ?: "Otomatis (ikuti sistem)", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        d?.kind ?: "Pakai perangkat yang sedang aktif di HP",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (selected) {
+                    Text("Dipakai", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                }
             }
-            TextButton(onClick = {
-                val s = song?.song ?: return@TextButton
-                playerConnection.database.query { upsert(s.copy(lyricsOffset = 0)) }
-            }) { Text("Reset") }
         }
+        message?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Text("Volume", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Slider(
+            value = volume,
+            onValueChange = {
+                volume = it
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, (it * maxVolume).roundToInt(), 0)
+            },
+        )
         Spacer(Modifier.height(16.dp))
     }
 }

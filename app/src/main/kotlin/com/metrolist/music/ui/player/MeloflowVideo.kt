@@ -1,0 +1,143 @@
+/**
+ * Meloflow (C) 2026 AIZULRAMDN27
+ * Modified from Metrolist Project (C) 2026, December 2026
+ * Licensed under GPL-3.0 | See git history for contributors
+ */
+
+package com.metrolist.music.ui.player
+
+import android.annotation.SuppressLint
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import com.metrolist.music.LocalPlayerConnection
+import kotlinx.coroutines.delay
+
+internal val MeloflowVideoOnKey = booleanPreferencesKey("meloflowVideoOn")
+
+private fun videoHtml(videoId: String): String =
+    """
+    <html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+    <style>
+      html,body{margin:0;height:100%;background:#000;overflow:hidden}
+      #p{position:absolute;top:50%;left:50%;width:max(100vw,177.78vh);height:max(56.25vw,100vh);
+         transform:translate(-50%,-50%);pointer-events:none;border:0}
+    </style></head><body><div id="p"></div>
+    <script src="https://www.youtube.com/iframe_api"></script>
+    <script>
+      var pl=null, ok=false;
+      function onYouTubeIframeAPIReady(){
+        pl=new YT.Player('p',{videoId:'$videoId',
+          playerVars:{controls:0,disablekb:1,fs:0,modestbranding:1,playsinline:1,rel:0,iv_load_policy:3,autoplay:1,mute:1},
+          events:{
+            onReady:function(e){e.target.mute();e.target.setVolume(0);ok=true;A.ready();},
+            onError:function(e){A.fail(''+e.data);}
+          }});
+      }
+      function sync(t,play){
+        if(!ok)return;
+        var c=pl.getCurrentTime();
+        if(Math.abs(c-t)>1.5){pl.seekTo(t,true);}
+        var s=pl.getPlayerState();
+        if(play&&s!==1&&s!==3){pl.playVideo();}
+        if(!play&&s===1){pl.pauseVideo();}
+      }
+    </script></body></html>
+    """.trimIndent()
+
+/**
+ * Video klip lagu (tanpa suara) yang disinkronkan dengan lagu yang sedang diputar.
+ * Suara tetap dari pemutar Meloflow; video hanya tampilan.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+internal fun MeloflowVideoView(
+    videoId: String,
+    modifier: Modifier = Modifier,
+) {
+    val pc = LocalPlayerConnection.current ?: return
+    var ready by remember(videoId) { mutableStateOf(false) }
+    var failed by remember(videoId) { mutableStateOf(false) }
+    var web by remember { mutableStateOf<WebView?>(null) }
+
+    LaunchedEffect(videoId, ready) {
+        while (ready) {
+            val t = pc.player.currentPosition / 1000.0
+            val playing = pc.player.isPlaying
+            web?.evaluateJavascript("sync($t,$playing)", null)
+            delay(1000)
+        }
+    }
+
+    DisposableEffect(videoId) {
+        onDispose {
+            web?.let {
+                it.stopLoading()
+                it.destroy()
+            }
+            web = null
+        }
+    }
+
+    Box(modifier.background(Color.Black)) {
+        if (!failed) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    WebView(ctx).apply {
+                        setBackgroundColor(android.graphics.Color.BLACK)
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.mediaPlaybackRequiresUserGesture = false
+                        isVerticalScrollBarEnabled = false
+                        isHorizontalScrollBarEnabled = false
+                        addJavascriptInterface(
+                            object {
+                                @JavascriptInterface
+                                fun ready() {
+                                    post { ready = true }
+                                }
+
+                                @JavascriptInterface
+                                fun fail(code: String) {
+                                    post { failed = true }
+                                }
+                            },
+                            "A",
+                        )
+                        loadDataWithBaseURL("https://www.youtube.com", videoHtml(videoId), "text/html", "utf-8", null)
+                        web = this
+                    }
+                },
+            )
+        }
+        if (failed || !ready) {
+            Text(
+                text = if (failed) "Video tidak tersedia untuk lagu ini" else "Memuat video...",
+                color = Color.White.copy(alpha = 0.8f),
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.Center).padding(24.dp),
+            )
+        }
+    }
+}

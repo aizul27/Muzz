@@ -77,6 +77,9 @@ fun MuzzArtwork(
     cover: @Composable () -> Unit,
 ) {
     var discMode by rememberPreference(MuzzDiscModeKey, false)
+    var videoOn by rememberPreference(MeloflowVideoOnKey, false)
+    val videoPc = LocalPlayerConnection.current
+    val videoMeta = videoPc?.mediaMetadata?.collectAsState()?.value
 
     Box(Modifier.fillMaxSize()) {
         if (discMode) {
@@ -85,6 +88,22 @@ fun MuzzArtwork(
             // mode ART layar tegak: sampul sudah digambar penuh sebagai latar pemutar
             val fullBleed = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
             Box(Modifier.fillMaxSize().alpha(if (fullBleed) 0f else 1f)) { cover() }
+        }
+        if (videoOn && isCurrent && videoMeta != null) {
+            MeloflowVideoView(videoId = videoMeta.id, modifier = Modifier.fillMaxSize())
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(top = 64.dp, start = 8.dp)
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = if (videoOn) 0.85f else 0.55f))
+                .border(1.dp, Color.White.copy(alpha = if (videoOn) 1f else 0.6f), CircleShape)
+                .clickable(onClickLabel = "Putar video") { videoOn = !videoOn },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("VID", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
         Box(
             modifier = Modifier

@@ -198,9 +198,14 @@ private fun RunningLyrics() {
     }
     var index by remember(lines) { mutableIntStateOf(-1) }
 
+    val song by playerConnection.currentSong.collectAsState(initial = null)
+    val btDelay by rememberPreference(MeloflowBtDelayKey, 0)
+    val songState = androidx.compose.runtime.rememberUpdatedState(song)
+    val btState = androidx.compose.runtime.rememberUpdatedState(btDelay)
     LaunchedEffect(lines) {
         while (lines.isNotEmpty()) {
-            index = LyricsUtils.findCurrentLineIndex(lines, playerConnection.player.currentPosition)
+            val shift = (songState.value?.song?.lyricsOffset ?: 0) - meloflowEffectiveBtDelay(context, btState.value)
+            index = LyricsUtils.findCurrentLineIndex(lines, playerConnection.player.currentPosition + shift)
             delay(200)
         }
     }

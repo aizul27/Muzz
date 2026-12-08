@@ -14,6 +14,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.text.font.FontWeight
+import android.media.AudioDeviceInfo
+import android.os.Build
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -135,6 +145,7 @@ internal fun MeloflowVolumeRow(
     showOutput: Boolean,
 ) {
     val context = LocalContext.current
+    val menuState = LocalMenuState.current
     val audio = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val maxVolume = remember { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
     var level by remember {
@@ -199,17 +210,7 @@ internal fun MeloflowVolumeRow(
                         .muzzGlassSurface(CircleShape, tint, tintAlpha = 0.18f, elevation = 0.dp)
                         .clip(CircleShape)
                         .clickable {
-                            // Panel pilih keluaran audio bawaan HP; kalau tidak ada, buka pengaturan bluetooth
-                            val opened =
-                                runCatching {
-                                    context.startActivity(
-                                        Intent("com.android.settings.panel.action.MEDIA_OUTPUT")
-                                            .putExtra("com.android.settings.panel.extra.PACKAGE_NAME", context.packageName),
-                                    )
-                                }.isSuccess
-                            if (!opened) {
-                                runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
-                            }
+                            menuState.show { MeloflowAudioOutputSheet(tint = tint) }
                         },
             ) {
                 Icon(
@@ -326,5 +327,129 @@ internal fun MeloflowBottomBar(
                 onClick = onTimer,
             )
         }
+    }
+}
+
+/** Jeda lirik (ms) yang dipakai saat audio keluar lewat Bluetooth. Bluetooth selalu telat, jadi lirik ditunda. */
+internal val MeloflowBtDelayKey = intPreferencesKey("meloflowBtLyricDelay")
+
+private fun isBtType(type: Int): Boolean =
+    type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+        type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+        (Build.VERSION.SDK_INT >= 31 && (type == AudioDeviceInfo.TYPE_BLE_HEADSET || type == AudioDeviceInfo.TYPE_BLE_SPEAKER))
+
+/** Nama perangkat keluaran audio yang sedang terhubung lewat Bluetooth, atau null kalau tidak ada. */
+internal fun meloflowBluetoothOutputName(context: Context): String? =
+    runCatching {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        audio
+            .getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            .firstOrNull { isBtType(it.type) }
+            ?.productName
+            ?.toString()
+            ?.ifBlank { "Bluetooth" }
+    }.getOrNull()
+
+/** Nama keluaran aktif (Bluetooth, headset kabel, atau speaker HP). */
+private fun meloflowOutputLabel(context: Context): String {
+    meloflowBluetoothOutputName(context)?.let { return "Bluetooth: $it" }
+    return runCatching {
+        val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val wired =
+            audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
+                it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                    it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                    it.type == AudioDeviceInfo.TYPE_USB_HEADSET
+            }
+        if (wired != null) "Headset: ${wired.productName}" else "Speaker HP"
+    }.getOrDefault("Speaker HP")
+}
+
+/** Jeda lirik efektif (ms): hanya berlaku kalau lagi lewat Bluetooth. */
+internal fun meloflowEffectiveBtDelay(context: Context, delayMs: Int): Int =
+    if (delayMs > 0 && meloflowBluetoothOutputName(context) != null) delayMs else 0
+
+@Composable
+internal fun MeloflowAudioOutputSheet(tint: Color) {
+    val context = LocalContext.current
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val menuState = LocalMenuState.current
+    val song by playerConnection.currentSong.collectAsState(initial = null)
+    var label by remember { mutableStateOf(meloflowOutputLabel(context)) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            label = meloflowOutputLabel(context)
+            delay(1000)
+        }
+    }
+    val isBt = label.startsWith("Bluetooth")
+    var btDelay by rememberPreference(MeloflowBtDelayKey, 0)
+    var local by remember { mutableFloatStateOf(btDelay.toFloat()) }
+    val songShift = song?.song?.lyricsOffset ?: 0
+
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
+        Text("Keluaran audio", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+        Text(
+            if (isBt) "Terhubung. Suara Bluetooth biasanya telat, atur jeda lirik di bawah supaya pas."
+            else "Sambungkan headset atau speaker Bluetooth, lalu ganti perangkat di bawah.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = {
+                val ok =
+                    runCatching {
+                        context.startActivity(
+                            Intent("com.android.settings.panel.action.MEDIA_OUTPUT")
+                                .putExtra("com.android.settings.panel.extra.PACKAGE_NAME", context.packageName)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }.isSuccess
+                if (!ok) runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                menuState.dismiss()
+            }) { Text("Ganti perangkat") }
+            TextButton(onClick = {
+                runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                menuState.dismiss()
+            }) { Text("Pengaturan Bluetooth") }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Text("Jeda lirik Bluetooth: ${local.roundToInt()} ms", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(
+            "Lirik ditunda sebanyak ini, hanya saat Bluetooth tersambung. Kalau lirik terasa duluan dari suara, naikkan.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Slider(
+            value = local,
+            onValueChange = { local = it },
+            onValueChangeFinished = { btDelay = (local / 10f).roundToInt() * 10 },
+            valueRange = 0f..1500f,
+        )
+
+        Spacer(Modifier.height(6.dp))
+        Text("Geser lirik lagu ini: ${songShift} ms", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        Text(
+            "Khusus lagu ini. Minus = lirik tampil lebih lambat, plus = lebih cepat.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            listOf(-500, -100, 100, 500).forEach { d ->
+                TextButton(onClick = {
+                    val s = song?.song ?: return@TextButton
+                    playerConnection.database.query { upsert(s.copy(lyricsOffset = s.lyricsOffset + d)) }
+                }) { Text(if (d > 0) "+$d" else "$d") }
+            }
+            TextButton(onClick = {
+                val s = song?.song ?: return@TextButton
+                playerConnection.database.query { upsert(s.copy(lyricsOffset = 0)) }
+            }) { Text("Reset") }
+        }
+        Spacer(Modifier.height(16.dp))
     }
 }

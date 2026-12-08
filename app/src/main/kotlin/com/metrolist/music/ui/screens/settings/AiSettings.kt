@@ -84,6 +84,7 @@ fun AiSettings(navController: NavController) {
             "XAi" to "https://api.x.ai/v1/chat/completions",
             "Mistral" to "https://api.mistral.ai/v1/chat/completions",
             "DeepL" to "https://api.deepl.com/v2/translate",
+            "Google Gratis" to "",
             "Custom" to "",
         )
 
@@ -97,6 +98,7 @@ fun AiSettings(navController: NavController) {
             "XAi" to stringResource(R.string.ai_provider_xai_help),
             "Mistral" to stringResource(R.string.ai_provider_mistral_help),
             "DeepL" to stringResource(R.string.ai_provider_deepl_help),
+            "Google Gratis" to "Google Terjemahan tanpa kunci API (gratis). Pilih ini lalu terjemahkan lirik, tidak perlu isi apa pun.",
             "Custom" to "",
         )
 
@@ -153,6 +155,7 @@ fun AiSettings(navController: NavController) {
                     "mistral-tiny-latest",
                 ),
             "DeepL" to listOf(),
+            "Google Gratis" to listOf(),
             "Custom" to listOf(),
         )
 
@@ -279,7 +282,7 @@ fun AiSettings(navController: NavController) {
             onDismiss = { showProviderDialog = false },
             onSelect = {
                 aiProvider = it
-                if (it != "Custom" && it != "DeepL") {
+                if (it != "Custom" && it != "DeepL" && it != "Google Gratis") {
                     openRouterBaseUrl = aiProviders[it] ?: ""
                 } else {
                     openRouterBaseUrl = ""

@@ -839,24 +839,43 @@ object YTPlayerUtils {
                 poToken = runCatching { poTokenGenerator.getWebClientPoToken(videoId, sessionId) }.getOrNull()
             }
             val sts = getSignatureTimestampOrNull(videoId)
-            val resp =
-                YouTube
-                    .player(videoId, null, MAIN_CLIENT, sts.timestamp, poToken?.playerRequestPoToken)
-                    .getOrThrow()
-            val formats = (resp.streamingData?.formats ?: emptyList()) + (resp.streamingData?.adaptiveFormats ?: emptyList())
-            val pick =
-                formats
-                    .filter { it.width != null && it.mimeType.startsWith("video/mp4") }
-                    .filter { (it.height ?: 0) in 240..720 }
-                    .maxByOrNull { it.height ?: 0 }
-                    ?: error("tidak ada format video (${resp.playabilityStatus.status})")
-            var url = findUrlOrNull(pick, videoId, resp) ?: error("alamat video tidak ketemu")
-            url = CipherDeobfuscator.transformNParamInUrl(url)
-            val pot = poToken?.streamingDataPoToken
-            if (pot != null) {
-                url = "$url${if ("?" in url) "&" else "?"}pot=${Uri.encode(pot)}"
+            val isLoggedIn = YouTube.cookie != null
+            val clients = (listOf(MAIN_CLIENT) + fallbackStrategy.resolveClients(ContentHints())).distinct()
+            val log = StringBuilder()
+            for (client in clients) {
+                if (client.loginRequired && !isLoggedIn) continue
+                if (client.requirePoToken && poToken == null) continue
+                val attempt =
+                    runCatching {
+                        val clientPoToken = if (client.useWebPoTokens) poToken?.playerRequestPoToken else null
+                        val resp =
+                            YouTube
+                                .player(videoId, null, client, if (client.useSignatureTimestamp) sts.timestamp else null, clientPoToken)
+                                .getOrThrow()
+                        val formats = (resp.streamingData?.formats ?: emptyList()) + (resp.streamingData?.adaptiveFormats ?: emptyList())
+                        val pick =
+                            formats
+                                .filter { it.width != null && it.mimeType.startsWith("video/mp4") }
+                                .filter { (it.height ?: 0) in 240..720 }
+                                .maxByOrNull { it.height ?: 0 }
+                                ?: error("tanpa format")
+                        var url = findUrlOrNull(pick, videoId, resp) ?: error("tanpa url")
+                        val webFamily = client.useWebPoTokens || client.clientName in listOf("WEB", "WEB_REMIX", "WEB_CREATOR", "TVHTML5")
+                        if (webFamily) {
+                            url = CipherDeobfuscator.transformNParamInUrl(url)
+                            val pot = poToken?.streamingDataPoToken
+                            if (client.useWebPoTokens && pot != null) {
+                                url = "$url${if ("?" in url) "&" else "?"}pot=${Uri.encode(pot)}"
+                            }
+                        }
+                        val headers = client.streamHeaders()
+                        if (!validateStatus(url, headers)) error("ditolak")
+                        MeloflowVideoStream(url, headers, pick.contentLength)
+                    }
+                attempt.getOrNull()?.let { return@runCatching it }
+                log.append("${client.clientName}:${attempt.exceptionOrNull()?.message?.take(24)} ")
             }
-            MeloflowVideoStream(url, MAIN_CLIENT.streamHeaders(), pick.contentLength)
+            error(log.toString().trim().ifBlank { "tidak ada klien" })
         }
 
     fun forceRefreshForVideo(videoId: String) {

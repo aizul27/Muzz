@@ -824,6 +824,41 @@ object YTPlayerUtils {
         return null
     }
 
+    /** Aliran video (mp4) untuk tampilan video Meloflow, memakai jalur WEB_REMIX + PoToken yang sama dengan audio. */
+    data class MeloflowVideoStream(
+        val url: String,
+        val headers: Map<String, String>,
+        val contentLength: Long?,
+    )
+
+    suspend fun meloflowVideoStream(videoId: String): Result<MeloflowVideoStream> =
+        runCatching {
+            val sessionId = YouTube.visitorData
+            var poToken: PoTokenResult? = null
+            if (MAIN_CLIENT.useWebPoTokens && sessionId != null) {
+                poToken = runCatching { poTokenGenerator.getWebClientPoToken(videoId, sessionId) }.getOrNull()
+            }
+            val sts = getSignatureTimestampOrNull(videoId)
+            val resp =
+                YouTube
+                    .player(videoId, null, MAIN_CLIENT, sts.timestamp, poToken?.playerRequestPoToken)
+                    .getOrThrow()
+            val formats = (resp.streamingData?.formats ?: emptyList()) + (resp.streamingData?.adaptiveFormats ?: emptyList())
+            val pick =
+                formats
+                    .filter { it.width != null && it.mimeType.startsWith("video/mp4") }
+                    .filter { (it.height ?: 0) in 240..720 }
+                    .maxByOrNull { it.height ?: 0 }
+                    ?: error("tidak ada format video (${resp.playabilityStatus.status})")
+            var url = findUrlOrNull(pick, videoId, resp) ?: error("alamat video tidak ketemu")
+            url = CipherDeobfuscator.transformNParamInUrl(url)
+            val pot = poToken?.streamingDataPoToken
+            if (pot != null) {
+                url = "$url${if ("?" in url) "&" else "?"}pot=${Uri.encode(pot)}"
+            }
+            MeloflowVideoStream(url, MAIN_CLIENT.streamHeaders(), pick.contentLength)
+        }
+
     fun forceRefreshForVideo(videoId: String) {
         Timber.tag(logTag).d("Force refreshing for videoId: $videoId")
     }

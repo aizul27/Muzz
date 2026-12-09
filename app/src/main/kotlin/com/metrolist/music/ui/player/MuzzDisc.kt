@@ -80,7 +80,7 @@ fun MuzzArtwork(
     var videoOn by rememberPreference(MeloflowVideoOnKey, false)
     val videoPc = LocalPlayerConnection.current
     val videoMeta = videoPc?.mediaMetadata?.collectAsState()?.value
-    val videoActive = videoOn && videoMeta?.isVideoSong == true
+    val videoActive = MELOFLOW_VIDEO_ENABLED && videoOn && videoMeta?.isVideoSong == true
 
     Box(Modifier.fillMaxSize()) {
         if (videoActive) {

@@ -39,6 +39,9 @@ import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.ui.component.muzzGlassSurface
 import kotlinx.coroutines.delay
 
+/** Dimatikan: video klip belum didukung versi ini. Ubah ke true kalau suatu saat sudah bisa. */
+internal const val MELOFLOW_VIDEO_ENABLED = false
+
 internal val MeloflowVideoOnKey = booleanPreferencesKey("meloflowVideoOn")
 
 /**
@@ -110,7 +113,7 @@ internal fun MeloflowVideoView(
     var web by remember { mutableStateOf<WebView?>(null) }
     var debug by remember(videoId) { mutableStateOf("") }
 
-    // tunggu video siap (maksimal 30 detik), lalu sinkronkan tiap detik
+    // tunggu video siap (maksimal 15 detik), lalu sinkronkan tiap detik
     LaunchedEffect(videoId) {
         var waited = 0
         while (!ready && !failed) {
@@ -126,7 +129,7 @@ internal fun MeloflowVideoView(
             }
             delay(500)
             waited += 500
-            if (waited >= 30000 && !ready) failed = true
+            if (waited >= 15000 && !ready) failed = true
         }
         while (ready && !failed) {
             val t = pc.player.currentPosition / 1000.0
@@ -186,7 +189,7 @@ internal fun MeloflowVideoView(
         }
         if (failed || !ready) {
             Text(
-                text = if (failed) "Video tidak bisa diputar, kembali ke audio\n$debug" else "Memuat video...\n$debug",
+                text = if (failed) "Video lagu ini belum bisa diputar, kembali ke audio\n$debug" else "Memuat video...\n$debug",
                 color = Color.White.copy(alpha = 0.8f),
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center,

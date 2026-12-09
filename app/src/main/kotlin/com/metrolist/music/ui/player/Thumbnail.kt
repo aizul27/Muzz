@@ -511,7 +511,7 @@ private fun ThumbnailItem(
     val meloVideoPref by rememberPreference(MeloflowVideoOnKey, false)
     val meloMeta by playerConnection.mediaMetadata.collectAsState()
     // Mode video: pita 16:9 selebar layar (tanpa potongan), hanya untuk lagu yang benar-benar punya video
-    val videoBand = meloVideoPref && !isLandscape && item.mediaId == currentMediaId && meloMeta?.isVideoSong == true
+    val videoBand = MELOFLOW_VIDEO_ENABLED && meloVideoPref && !isLandscape && item.mediaId == currentMediaId && meloMeta?.isVideoSong == true
 
     Box(
         modifier = modifier

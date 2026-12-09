@@ -387,7 +387,7 @@ fun BottomSheetPlayer(
 
     // Meloflow: mode video (pil Audio | Video). Hanya aktif kalau lagunya memang punya video.
     val (meloVideoPref, setMeloVideoPref) = rememberPreference(MeloflowVideoOnKey, false)
-    val meloHasVideo = mediaMetadata?.isVideoSong == true
+    val meloHasVideo = MELOFLOW_VIDEO_ENABLED && mediaMetadata?.isVideoSong == true
     val meloVideoActive = meloVideoPref && meloHasVideo
     // Latar blur video: potongan gambar video (25%, 50%, 75%) dipilih sesuai posisi lagu
     val meloFrameIdx by remember {
@@ -976,7 +976,7 @@ fun BottomSheetPlayer(
                 label = "playPauseRoundness",
             )
 
-            if (useNewPlayerDesign && meloRefStyle && !showInlineLyrics && mediaMetadata.isVideoSong) {
+            if (useNewPlayerDesign && meloRefStyle && !showInlineLyrics && MELOFLOW_VIDEO_ENABLED && mediaMetadata.isVideoSong) {
                 Box(modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp), contentAlignment = Alignment.Center) {
                     MeloflowAudioVideoToggle(
                         video = meloVideoActive,

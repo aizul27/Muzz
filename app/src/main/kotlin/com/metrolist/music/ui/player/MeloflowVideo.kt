@@ -94,6 +94,7 @@ private fun EmbedVideoView(
     videoId: String,
     modifier: Modifier = Modifier,
     onFailed: () -> Unit = {},
+    nativeReason: String = "",
 ) {
     val pc = LocalPlayerConnection.current ?: return
     var ready by remember(videoId) { mutableStateOf(false) }
@@ -171,7 +172,7 @@ private fun EmbedVideoView(
         }
         if (failed || !ready) {
             Text(
-                text = if (failed) "Video tidak bisa diputar (kode ${errorCode.ifBlank { "-" }}), kembali ke audio" else "Memuat video...",
+                text = if (failed) "Video tidak bisa diputar.\nLangsung: $nativeReason\nEmbed: kode ${errorCode.ifBlank { "-" }}" else "Memuat video...",
                 color = Color.White.copy(alpha = 0.8f),
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center,
@@ -225,22 +226,37 @@ internal fun MeloflowAudioVideoToggle(
 private data class VideoSrc(
     val url: String,
     val userAgent: String,
+    val client: String,
 )
 
-/** Cari alamat aliran video (mp4, maksimal 720p) langsung dari YouTube, tanpa pemutar embed. */
-private suspend fun resolveVideoSource(videoId: String): VideoSrc? =
+/** Cari alamat aliran video langsung dari YouTube (tanpa embed). Mengembalikan alamat atau alasan gagal. */
+private suspend fun resolveVideoSource(videoId: String): Pair<VideoSrc?, String> =
     withContext(Dispatchers.IO) {
-        for (client in listOf(YouTubeClient.IOS, YouTubeClient.ANDROID_VR_1_65_10)) {
-            val data = runCatching { YouTube.player(videoId, client = client).getOrNull()?.streamingData }.getOrNull() ?: continue
+        val log = StringBuilder()
+        val clients =
+            listOf(
+                "IOS" to YouTubeClient.IOS,
+                "VR" to YouTubeClient.ANDROID_VR_1_65_10,
+                "VR2" to YouTubeClient.ANDROID_VR_NO_AUTH,
+                "TV" to YouTubeClient.TVHTML5,
+            )
+        for ((label, client) in clients) {
+            val resp = runCatching { YouTube.player(videoId, client = client).getOrNull() }.getOrNull()
+            if (resp == null) {
+                log.append("$label:tanpa-respon ")
+                continue
+            }
+            val data = resp.streamingData
+            val all = ((data?.formats ?: emptyList()) + (data?.adaptiveFormats ?: emptyList())).filter { it.width != null }
+            val withUrl = all.filter { it.url != null && it.mimeType.startsWith("video/") }
+            log.append("$label:${resp.playabilityStatus.status} v=${all.size} u=${withUrl.size} ")
             val pick =
-                ((data.formats ?: emptyList()) + data.adaptiveFormats)
-                    .filter { it.url != null && it.width != null && it.mimeType.startsWith("video/mp4") }
-                    .filter { (it.height ?: 0) in 240..720 }
-                    .maxByOrNull { it.height ?: 0 }
+                withUrl.filter { (it.height ?: 0) in 240..720 }.maxByOrNull { it.height ?: 0 }
+                    ?: withUrl.minByOrNull { it.height ?: Int.MAX_VALUE }
             val url = pick?.url
-            if (url != null) return@withContext VideoSrc(url, client.userAgent)
+            if (url != null) return@withContext VideoSrc(url, client.userAgent, label) to log.toString()
         }
-        null
+        null to log.toString().trim()
     }
 
 /** Video asli lagu, diputar langsung (tanpa suara) dan disinkronkan dengan pemutar utama. */
@@ -256,9 +272,9 @@ private fun NativeVideoView(
     var rendered by remember(videoId) { mutableStateOf(false) }
 
     LaunchedEffect(videoId) {
-        val src = resolveVideoSource(videoId)
+        val (src, diag) = resolveVideoSource(videoId)
         if (src == null) {
-            onFailed("alamat video tidak ditemukan")
+            onFailed("tanpa alamat [$diag]")
             return@LaunchedEffect
         }
         val http =
@@ -276,7 +292,7 @@ private fun NativeVideoView(
             p.addListener(
                 object : androidx.media3.common.Player.Listener {
                     override fun onPlayerError(error: PlaybackException) {
-                        onFailed("putar ${error.errorCode}")
+                        onFailed("putar ${src.client} ${error.errorCode}")
                     }
 
                     override fun onRenderedFirstFrame() {
@@ -326,9 +342,13 @@ internal fun MeloflowVideoView(
     onFailed: () -> Unit = {},
 ) {
     var useEmbed by remember(videoId) { mutableStateOf(false) }
+    var nativeReason by remember(videoId) { mutableStateOf("") }
     if (!useEmbed) {
-        NativeVideoView(videoId, modifier, onFailed = { useEmbed = true })
+        NativeVideoView(videoId, modifier, onFailed = {
+            nativeReason = it
+            useEmbed = true
+        })
     } else {
-        EmbedVideoView(videoId, modifier, onFailed)
+        EmbedVideoView(videoId, modifier, onFailed, nativeReason)
     }
 }

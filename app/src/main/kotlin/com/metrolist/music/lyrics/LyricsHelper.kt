@@ -17,6 +17,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -26,8 +28,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import timber.log.Timber
 import javax.inject.Inject
 
-private const val MAX_LYRICS_FETCH_MS = 25000L
-private const val PER_PROVIDER_TIMEOUT_MS = 8000L
+private const val MAX_LYRICS_FETCH_MS = 15000L
+private const val PER_PROVIDER_TIMEOUT_MS = 7000L
 private const val PROVIDER_NONE = ""
 
 class LyricsHelper
@@ -74,35 +76,44 @@ constructor(
             Timber.tag("LyricsHelper").d("Starting sequential fetch for: $cleanedTitle by ${mediaMetadata.artists.joinToString { it.name }}")
             Timber.tag("LyricsHelper").d("Enabled providers in order: ${enabledProviders.joinToString { it.name }}")
 
-            for (provider in enabledProviders) {
-                Timber.tag("LyricsHelper").d("Trying provider: ${provider.name}")
-                val providerResult = try {
-                    withTimeoutOrNull(PER_PROVIDER_TIMEOUT_MS) {
-                        provider.getLyrics(
-                            context,
-                            mediaMetadata.id,
-                            cleanedTitle,
-                            mediaMetadata.artists.joinToString { it.name },
-                            mediaMetadata.duration,
-                            mediaMetadata.album?.title,
-                        )
+            // semua sumber dicari bersamaan; hasil dipilih sesuai urutan prioritas
+            val found: LyricsWithProvider? = coroutineScope {
+                val jobs = enabledProviders.map { provider ->
+                    provider to async {
+                        try {
+                            withTimeoutOrNull(PER_PROVIDER_TIMEOUT_MS) {
+                                provider.getLyrics(
+                                    context,
+                                    mediaMetadata.id,
+                                    cleanedTitle,
+                                    mediaMetadata.artists.joinToString { it.name },
+                                    mediaMetadata.duration,
+                                    mediaMetadata.album?.title,
+                                )
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Timber.tag("LyricsHelper").w("${provider.name} threw: ${e.message}")
+                            null
+                        }
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Timber.tag("LyricsHelper").w("${provider.name} threw: ${e.message}")
-                    null
                 }
-
-                if (providerResult != null && providerResult.isSuccess) {
-                    Timber.tag("LyricsHelper").i("Got lyrics from ${provider.name}")
-                    val filtered = LyricsUtils.filterLyricsCreditLines(providerResult.getOrNull()!!)
-                    return@withTimeoutOrNull LyricsWithProvider(filtered, provider.name)
-                } else {
-                    val errorMsg = providerResult?.exceptionOrNull()?.message ?: "timeout or exception"
-                    Timber.tag("LyricsHelper").w("${provider.name} failed: $errorMsg")
+                var winner: LyricsWithProvider? = null
+                for ((provider, job) in jobs) {
+                    val r = job.await()
+                    if (r != null && r.isSuccess) {
+                        Timber.tag("LyricsHelper").i("Got lyrics from ${provider.name}")
+                        winner = LyricsWithProvider(LyricsUtils.filterLyricsCreditLines(r.getOrNull()!!), provider.name)
+                        break
+                    } else {
+                        Timber.tag("LyricsHelper").w("${provider.name} failed: ${r?.exceptionOrNull()?.message ?: "timeout or exception"}")
+                    }
                 }
+                jobs.forEach { it.second.cancel() }
+                winner
             }
+            if (found != null) return@withTimeoutOrNull found
 
             Timber.tag("LyricsHelper").w("No lyrics found after checking all providers")
             LyricsWithProvider(LYRICS_NOT_FOUND, PROVIDER_NONE)

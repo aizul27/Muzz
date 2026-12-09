@@ -44,6 +44,7 @@ internal val MeloflowVideoOnKey = booleanPreferencesKey("meloflowVideoOn")
 private fun videoHtml(videoId: String): String =
     """
     <html><head><meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
     <style>
       html,body{margin:0;height:100%;background:#000;overflow:hidden}
       #p{position:absolute;top:50%;left:50%;width:max(100vw,177.78vh);height:max(56.25vw,100vh);
@@ -54,7 +55,7 @@ private fun videoHtml(videoId: String): String =
       var pl=null, ok=false;
       function onYouTubeIframeAPIReady(){
         pl=new YT.Player('p',{videoId:'$videoId',
-          playerVars:{controls:0,disablekb:1,fs:0,modestbranding:1,playsinline:1,rel:0,iv_load_policy:3,autoplay:1,mute:1},
+          playerVars:{origin:'https://www.youtube.com',controls:0,disablekb:1,fs:0,modestbranding:1,playsinline:1,rel:0,iv_load_policy:3,autoplay:1,mute:1},
           events:{
             onReady:function(e){e.target.mute();e.target.setVolume(0);ok=true;A.ready();},
             onError:function(e){A.fail(''+e.data);}
@@ -85,11 +86,12 @@ internal fun MeloflowVideoView(
     val pc = LocalPlayerConnection.current ?: return
     var ready by remember(videoId) { mutableStateOf(false) }
     var failed by remember(videoId) { mutableStateOf(false) }
+    var errorCode by remember(videoId) { mutableStateOf("") }
     var web by remember { mutableStateOf<WebView?>(null) }
 
     LaunchedEffect(failed) {
         if (failed) {
-            delay(1800)
+            delay(5000)
             onFailed()
         }
     }
@@ -139,7 +141,10 @@ internal fun MeloflowVideoView(
 
                                 @JavascriptInterface
                                 fun fail(code: String) {
-                                    post { failed = true }
+                                    post {
+                                        errorCode = code
+                                        failed = true
+                                    }
                                 }
                             },
                             "A",
@@ -154,7 +159,7 @@ internal fun MeloflowVideoView(
         }
         if (failed || !ready) {
             Text(
-                text = if (failed) "Video tidak bisa diputar, kembali ke audio" else "Memuat video...",
+                text = if (failed) "Video tidak bisa diputar (kode ${errorCode.ifBlank { "-" }}), kembali ke audio" else "Memuat video...",
                 color = Color.White.copy(alpha = 0.8f),
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center,

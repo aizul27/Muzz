@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +60,11 @@ private const val PAGE_SCRIPT = """
     if (!v) return;
     v.muted = true; v.volume = 0;
     v.removeAttribute('controls');
+    if (v.paused && !window.__meloHold) {
+      var pb = document.querySelector('.ytp-large-play-button, .player-controls-content button, .ytm-autonav-bar');
+      if (pb) { try { pb.click(); } catch(e){} }
+      try { v.play(); } catch(e){}
+    }
     var ad = document.querySelector('.ad-showing');
     if (ad) {
       var b = document.querySelector('.ytp-ad-skip-button, .ytp-skip-ad-button, .ytp-ad-skip-button-modern');
@@ -70,12 +76,19 @@ private const val PAGE_SCRIPT = """
     var v = document.querySelector('video');
     if (!v || document.querySelector('.ad-showing')) return;
     if (Math.abs(v.currentTime - t) > 1.5) v.currentTime = t;
+    window.__meloHold = !play;
     if (play && v.paused) v.play();
     if (!play && !v.paused) v.pause();
   };
+  window.meloDebug = function() {
+    var v = document.querySelector('video');
+    var t = (document.title||'').substring(0,40);
+    if (!v) return location.host + ' | tanpa elemen video | ' + t;
+    return location.host + ' | rs=' + v.readyState + ' paused=' + v.paused + ' t=' + Math.round(v.currentTime) + ' err=' + (v.error?v.error.code:0) + (document.querySelector('.ad-showing')?' IKLAN':'');
+  };
   window.meloReady = function() {
     var v = document.querySelector('video');
-    return !!(v && v.readyState >= 2 && v.currentTime > 0 && !document.querySelector('.ad-showing'));
+    return !!(v && v.readyState >= 2 && !document.querySelector('.ad-showing'));
   };
 })();
 """
@@ -95,11 +108,15 @@ internal fun MeloflowVideoView(
     var ready by remember(videoId) { mutableStateOf(false) }
     var failed by remember(videoId) { mutableStateOf(false) }
     var web by remember { mutableStateOf<WebView?>(null) }
+    var debug by remember(videoId) { mutableStateOf("") }
 
     // tunggu video siap (maksimal 30 detik), lalu sinkronkan tiap detik
     LaunchedEffect(videoId) {
         var waited = 0
         while (!ready && !failed) {
+            web?.evaluateJavascript("window.meloDebug?window.meloDebug():'halaman belum dimuat'") { r ->
+                if (r != null) debug = r.trim('"')
+            }
             web?.evaluateJavascript("(window.meloReady&&window.meloReady())?'1':'0'") { r ->
                 if (r != null && r.contains("1")) ready = true
             }
@@ -135,7 +152,7 @@ internal fun MeloflowVideoView(
     Box(modifier.background(Color.Black)) {
         if (!failed) {
             AndroidView(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().alpha(if (ready) 1f else 0.01f),
                 factory = { ctx ->
                     val created = runCatching { WebView(ctx) }.getOrNull()
                     if (created == null) {
@@ -165,7 +182,7 @@ internal fun MeloflowVideoView(
         }
         if (failed || !ready) {
             Text(
-                text = if (failed) "Video tidak bisa diputar, kembali ke audio" else "Memuat video...",
+                text = if (failed) "Video tidak bisa diputar, kembali ke audio\n$debug" else "Memuat video...\n$debug",
                 color = Color.White.copy(alpha = 0.8f),
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center,

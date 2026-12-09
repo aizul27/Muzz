@@ -84,7 +84,7 @@ private const val PAGE_SCRIPT = """
     var v = document.querySelector('video');
     var t = (document.title||'').substring(0,40);
     if (!v) return location.host + ' | tanpa elemen video | ' + t;
-    return location.host + ' | rs=' + v.readyState + ' paused=' + v.paused + ' t=' + Math.round(v.currentTime) + ' err=' + (v.error?v.error.code:0) + (document.querySelector('.ad-showing')?' IKLAN':'');
+    return location.host + ' | rs=' + v.readyState + ' paused=' + v.paused + ' t=' + Math.round(v.currentTime) + ' ns=' + v.networkState + ' buf=' + v.buffered.length + ' err=' + (v.error?v.error.code:0) + (document.querySelector('.ad-showing')?' IKLAN':'');
   };
   window.meloReady = function() {
     var v = document.querySelector('video');
@@ -114,6 +114,10 @@ internal fun MeloflowVideoView(
     LaunchedEffect(videoId) {
         var waited = 0
         while (!ready && !failed) {
+            if (waited % 2000 == 0) {
+                val t0 = pc.player.currentPosition / 1000.0
+                web?.evaluateJavascript("window.meloSync&&window.meloSync($t0,true)", null)
+            }
             web?.evaluateJavascript("window.meloDebug?window.meloDebug():'halaman belum dimuat'") { r ->
                 if (r != null) debug = r.trim('"')
             }

@@ -18,7 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -77,9 +77,13 @@ constructor(
             Timber.tag("LyricsHelper").d("Enabled providers in order: ${enabledProviders.joinToString { it.name }}")
 
             // semua sumber dicari bersamaan; hasil dipilih sesuai urutan prioritas
-            val found: LyricsWithProvider? = coroutineScope {
+            val artistsText = mediaMetadata.artists.joinToString { it.name }
+            val latinSong = !hasCjk("$cleanedTitle $artistsText")
+            val found: LyricsWithProvider? = run {
+                // scope terpisah supaya sumber yang macet tidak menahan hasil
+                val fetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
                 val jobs = enabledProviders.map { provider ->
-                    provider to async {
+                    provider to fetchScope.async {
                         try {
                             withTimeoutOrNull(PER_PROVIDER_TIMEOUT_MS) {
                                 provider.getLyrics(
@@ -102,15 +106,18 @@ constructor(
                 var winner: LyricsWithProvider? = null
                 for ((provider, job) in jobs) {
                     val r = job.await()
-                    if (r != null && r.isSuccess) {
+                    val text = r?.takeIf { it.isSuccess }?.getOrNull()
+                    if (text != null && !(latinSong && mostlyCjk(text))) {
                         Timber.tag("LyricsHelper").i("Got lyrics from ${provider.name}")
-                        winner = LyricsWithProvider(LyricsUtils.filterLyricsCreditLines(r.getOrNull()!!), provider.name)
+                        winner = LyricsWithProvider(LyricsUtils.filterLyricsCreditLines(text), provider.name)
                         break
+                    } else if (text != null) {
+                        Timber.tag("LyricsHelper").w("${provider.name} ditolak: bahasa tidak cocok")
                     } else {
                         Timber.tag("LyricsHelper").w("${provider.name} failed: ${r?.exceptionOrNull()?.message ?: "timeout or exception"}")
                     }
                 }
-                jobs.forEach { it.second.cancel() }
+                fetchScope.cancel()
                 winner
             }
             if (found != null) return@withTimeoutOrNull found
@@ -213,6 +220,17 @@ constructor(
 
         return LyricsProviderRegistry.getDefaultProviderOrder()
             .mapNotNull { LyricsProviderRegistry.getProviderByName(it) }
+    }
+
+    private fun isCjk(c: Char): Boolean =
+        c in '\u4E00'..'\u9FFF' || c in '\u3040'..'\u30FF' || c in '\uAC00'..'\uD7AF'
+
+    private fun hasCjk(text: String): Boolean = text.any { isCjk(it) }
+
+    private fun mostlyCjk(lyrics: String): Boolean {
+        val letters = lyrics.filter { it.isLetter() }
+        if (letters.length < 20) return false
+        return letters.count { isCjk(it) } * 100 / letters.length > 30
     }
 
     companion object {

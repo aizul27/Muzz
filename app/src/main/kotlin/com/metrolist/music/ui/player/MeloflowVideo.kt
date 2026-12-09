@@ -16,6 +16,7 @@ import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.metrolist.innertube.YouTube
+import com.metrolist.music.utils.YTPlayerUtils
 import com.metrolist.innertube.models.YouTubeClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -229,6 +230,7 @@ private data class VideoSrc(
     val userAgent: String,
     val client: String,
     val contentLength: Long?,
+    val headers: Map<String, String> = emptyMap(),
 )
 
 /** Cari alamat aliran video langsung dari YouTube (tanpa embed), satu kandidat per klien. */
@@ -236,6 +238,12 @@ private suspend fun resolveVideoSources(videoId: String): Pair<List<VideoSrc>, S
     withContext(Dispatchers.IO) {
         val log = StringBuilder()
         val out = ArrayList<VideoSrc>()
+        // Jalur utama: sama dengan yang dipakai untuk audio (WEB_REMIX + PoToken), paling mungkin diterima YouTube
+        val main = YTPlayerUtils.meloflowVideoStream(videoId)
+        main.getOrNull()?.let {
+            out.add(VideoSrc(it.url, it.headers["User-Agent"].orEmpty(), "WEB", it.contentLength, it.headers))
+        }
+        main.exceptionOrNull()?.let { log.append("WEB:${it.message?.take(60)} ") }
         val clients =
             listOf(
                 "IOS" to YouTubeClient.IOS,
@@ -286,6 +294,7 @@ private fun NativeVideoView(
                 DefaultHttpDataSource
                     .Factory()
                     .setUserAgent(src.userAgent)
+                    .setDefaultRequestProperties(src.headers)
                     .setAllowCrossProtocolRedirects(true)
                     .setConnectTimeoutMs(15000)
                     .setReadTimeoutMs(20000)

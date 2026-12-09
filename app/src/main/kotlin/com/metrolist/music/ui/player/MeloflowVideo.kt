@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.metrolist.innertube.YouTube
@@ -227,12 +228,14 @@ private data class VideoSrc(
     val url: String,
     val userAgent: String,
     val client: String,
+    val contentLength: Long?,
 )
 
-/** Cari alamat aliran video langsung dari YouTube (tanpa embed). Mengembalikan alamat atau alasan gagal. */
-private suspend fun resolveVideoSource(videoId: String): Pair<VideoSrc?, String> =
+/** Cari alamat aliran video langsung dari YouTube (tanpa embed), satu kandidat per klien. */
+private suspend fun resolveVideoSources(videoId: String): Pair<List<VideoSrc>, String> =
     withContext(Dispatchers.IO) {
         val log = StringBuilder()
+        val out = ArrayList<VideoSrc>()
         val clients =
             listOf(
                 "IOS" to YouTubeClient.IOS,
@@ -248,15 +251,15 @@ private suspend fun resolveVideoSource(videoId: String): Pair<VideoSrc?, String>
             }
             val data = resp.streamingData
             val all = ((data?.formats ?: emptyList()) + (data?.adaptiveFormats ?: emptyList())).filter { it.width != null }
-            val withUrl = all.filter { it.url != null && it.mimeType.startsWith("video/") }
+            val withUrl = all.filter { it.url != null && it.mimeType.startsWith("video/mp4") }
             log.append("$label:${resp.playabilityStatus.status} v=${all.size} u=${withUrl.size} ")
             val pick =
                 withUrl.filter { (it.height ?: 0) in 240..720 }.maxByOrNull { it.height ?: 0 }
                     ?: withUrl.minByOrNull { it.height ?: Int.MAX_VALUE }
-            val url = pick?.url
-            if (url != null) return@withContext VideoSrc(url, client.userAgent, label) to log.toString()
+            val url = pick?.url ?: continue
+            out.add(VideoSrc(url, client.userAgent, label, pick.contentLength))
         }
-        null to log.toString().trim()
+        out to log.toString().trim()
     }
 
 /** Video asli lagu, diputar langsung (tanpa suara) dan disinkronkan dengan pemutar utama. */
@@ -272,49 +275,82 @@ private fun NativeVideoView(
     var rendered by remember(videoId) { mutableStateOf(false) }
 
     LaunchedEffect(videoId) {
-        val (src, diag) = resolveVideoSource(videoId)
-        if (src == null) {
+        val (sources, diag) = resolveVideoSources(videoId)
+        if (sources.isEmpty()) {
             onFailed("tanpa alamat [$diag]")
             return@LaunchedEffect
         }
-        val http =
-            DefaultHttpDataSource
-                .Factory()
-                .setUserAgent(src.userAgent)
-                .setAllowCrossProtocolRedirects(true)
-        val p =
-            ExoPlayer
-                .Builder(context)
-                .setMediaSourceFactory(DefaultMediaSourceFactory(http))
-                .build()
-        try {
-            p.volume = 0f
-            p.addListener(
-                object : androidx.media3.common.Player.Listener {
-                    override fun onPlayerError(error: PlaybackException) {
-                        onFailed("putar ${src.client} ${error.errorCode}")
+        val errors = StringBuilder()
+        for (src in sources) {
+            val http =
+                DefaultHttpDataSource
+                    .Factory()
+                    .setUserAgent(src.userAgent)
+                    .setAllowCrossProtocolRedirects(true)
+                    .setConnectTimeoutMs(15000)
+                    .setReadTimeoutMs(20000)
+            // YouTube menahan permintaan tanpa parameter range, jadi minta seluruh rentang secara eksplisit
+            val factory =
+                ResolvingDataSource.Factory(http) { spec ->
+                    val total = src.contentLength
+                    if (total != null && total > 0 && spec.position < total) {
+                        spec.withUri(
+                            spec.uri
+                                .buildUpon()
+                                .appendQueryParameter("range", "${spec.position}-${total - 1}")
+                                .build(),
+                        )
+                    } else {
+                        spec
                     }
+                }
+            val p =
+                ExoPlayer
+                    .Builder(context)
+                    .setMediaSourceFactory(DefaultMediaSourceFactory(factory))
+                    .build()
+            var err: String? = null
+            try {
+                p.volume = 0f
+                p.addListener(
+                    object : androidx.media3.common.Player.Listener {
+                        override fun onPlayerError(error: PlaybackException) {
+                            err = "${src.client} ${error.errorCode}"
+                        }
 
-                    override fun onRenderedFirstFrame() {
-                        rendered = true
-                    }
-                },
-            )
-            p.setMediaItem(MediaItem.fromUri(src.url))
-            p.prepare()
-            p.seekTo(pc.player.currentPosition)
-            p.playWhenReady = pc.player.isPlaying
-            player = p
-            while (true) {
-                val target = pc.player.currentPosition
-                if (abs(p.currentPosition - target) > 1200) p.seekTo(target)
-                p.playWhenReady = pc.player.isPlaying
-                delay(1000)
+                        override fun onRenderedFirstFrame() {
+                            rendered = true
+                        }
+                    },
+                )
+                p.setMediaItem(MediaItem.fromUri(src.url))
+                p.prepare()
+                p.seekTo(pc.player.currentPosition)
+                p.playWhenReady = true
+                player = p
+                var waited = 0
+                while (err == null && !rendered && waited < 15000) {
+                    delay(250)
+                    waited += 250
+                }
+                if (err != null || !rendered) {
+                    errors.append(err ?: "${src.client} waktu habis").append(' ')
+                    player = null
+                    p.release()
+                    continue
+                }
+                while (true) {
+                    val target = pc.player.currentPosition
+                    if (abs(p.currentPosition - target) > 1200) p.seekTo(target)
+                    p.playWhenReady = pc.player.isPlaying
+                    delay(1000)
+                }
+            } finally {
+                player = null
+                p.release()
             }
-        } finally {
-            player = null
-            p.release()
         }
+        onFailed(errors.toString().trim())
     }
 
     Box(modifier.background(Color.Black)) {

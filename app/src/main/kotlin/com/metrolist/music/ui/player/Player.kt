@@ -385,6 +385,24 @@ fun BottomSheetPlayer(
         )
     }
 
+    // Meloflow: mode video (pil Audio | Video). Hanya aktif kalau lagunya memang punya video.
+    val (meloVideoPref, setMeloVideoPref) = rememberPreference(MeloflowVideoOnKey, false)
+    val meloHasVideo = mediaMetadata?.isVideoSong == true
+    val meloVideoActive = meloVideoPref && meloHasVideo
+    // Latar blur video: potongan gambar video (25%, 50%, 75%) dipilih sesuai posisi lagu
+    val meloFrameIdx by remember {
+        derivedStateOf {
+            val d = durationState.longValue
+            if (d <= 0L) 1 else ((positionState.longValue.toFloat() / d) * 3f).toInt().coerceIn(0, 2) + 1
+        }
+    }
+    val meloBackdropUrl =
+        if (meloVideoActive && mediaMetadata?.id != null) {
+            "https://i.ytimg.com/vi/${mediaMetadata?.id}/hq$meloFrameIdx.jpg"
+        } else {
+            mediaMetadata?.thumbnailUrl
+        }
+
     // Convenience accessors for local use
     var position by positionState
     var duration by durationState
@@ -925,7 +943,7 @@ fun BottomSheetPlayer(
                 }
                 if (muzzArtBackdrop) {
                     MuzzPlayerBackdrop(
-                        thumbnailUrl = mediaMetadata?.thumbnailUrl,
+                        thumbnailUrl = meloBackdropUrl,
                         tint = gradientColors.firstOrNull(),
                         alpha = backgroundAlpha,
                         dim = showInlineLyrics,
@@ -957,6 +975,16 @@ fun BottomSheetPlayer(
                 animationSpec = tween(durationMillis = 90, easing = LinearEasing),
                 label = "playPauseRoundness",
             )
+
+            if (useNewPlayerDesign && meloRefStyle && !showInlineLyrics && mediaMetadata.isVideoSong) {
+                Box(modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp), contentAlignment = Alignment.Center) {
+                    MeloflowAudioVideoToggle(
+                        video = meloVideoActive,
+                        onChange = { setMeloVideoPref(it) },
+                        tint = textButtonColor,
+                    )
+                }
+            }
 
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,

@@ -10,6 +10,13 @@ import android.annotation.SuppressLint
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import com.metrolist.music.ui.component.muzzGlassSurface
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -73,11 +80,19 @@ private fun videoHtml(videoId: String): String =
 internal fun MeloflowVideoView(
     videoId: String,
     modifier: Modifier = Modifier,
+    onFailed: () -> Unit = {},
 ) {
     val pc = LocalPlayerConnection.current ?: return
     var ready by remember(videoId) { mutableStateOf(false) }
     var failed by remember(videoId) { mutableStateOf(false) }
     var web by remember { mutableStateOf<WebView?>(null) }
+
+    LaunchedEffect(failed) {
+        if (failed) {
+            delay(1800)
+            onFailed()
+        }
+    }
 
     LaunchedEffect(videoId, ready) {
         while (ready) {
@@ -139,12 +154,53 @@ internal fun MeloflowVideoView(
         }
         if (failed || !ready) {
             Text(
-                text = if (failed) "Video tidak tersedia untuk lagu ini" else "Memuat video...",
+                text = if (failed) "Video tidak bisa diputar, kembali ke audio" else "Memuat video...",
                 color = Color.White.copy(alpha = 0.8f),
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.align(Alignment.Center).padding(24.dp),
             )
+        }
+    }
+}
+
+/** Tombol pil "Audio | Video" di atas judul lagu. Hanya ditampilkan untuk lagu yang benar-benar punya video. */
+@Composable
+internal fun MeloflowAudioVideoToggle(
+    video: Boolean,
+    onChange: (Boolean) -> Unit,
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier =
+            modifier
+                .muzzGlassSurface(RoundedCornerShape(50), tint, tintAlpha = 0.16f, elevation = 0.dp)
+                .padding(3.dp),
+    ) {
+        listOf("Audio" to false, "Video" to true).forEach { (label, isVideo) ->
+            val selected = video == isVideo
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier =
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .then(
+                            if (selected) {
+                                Modifier.muzzGlassSurface(RoundedCornerShape(50), tint, tintAlpha = 0.30f, elevation = 0.dp)
+                            } else {
+                                Modifier
+                            },
+                        ).clickable { onChange(isVideo) }
+                        .padding(horizontal = 26.dp, vertical = 9.dp),
+            ) {
+                Text(
+                    text = label,
+                    color = tint.copy(alpha = if (selected) 1f else 0.7f),
+                    fontSize = 14.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
         }
     }
 }

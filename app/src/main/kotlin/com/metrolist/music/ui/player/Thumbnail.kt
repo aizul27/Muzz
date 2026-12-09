@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -507,6 +508,10 @@ private fun ThumbnailItem(
     val incrementalSeekSkipEnabled by rememberPreference(SeekExtraSeconds, defaultValue = false)
     var skipMultiplier by remember { mutableIntStateOf(1) }
     var lastTapTime by remember { mutableLongStateOf(0L) }
+    val meloVideoPref by rememberPreference(MeloflowVideoOnKey, false)
+    val meloMeta by playerConnection.mediaMetadata.collectAsState()
+    // Mode video: pita 16:9 selebar layar (tanpa potongan), hanya untuk lagu yang benar-benar punya video
+    val videoBand = meloVideoPref && !isLandscape && item.mediaId == currentMediaId && meloMeta?.isVideoSong == true
 
     Box(
         modifier = modifier
@@ -558,9 +563,19 @@ private fun ThumbnailItem(
         contentAlignment = Alignment.Center
     ) {
         Box(
-            modifier = Modifier
-                .size(dimensions.thumbnailSize)
-                .clip(RoundedCornerShape(dimensions.cornerRadius))
+            modifier = if (videoBand) {
+                Modifier.layout { measurable, constraints ->
+                    val pad = PlayerHorizontalPadding.roundToPx()
+                    val w = constraints.maxWidth + pad * 2
+                    val h = (w * 9f / 16f).toInt()
+                    val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+                    layout(constraints.maxWidth, h) { placeable.place(-pad, 0) }
+                }
+            } else {
+                Modifier
+                    .size(dimensions.thumbnailSize)
+                    .clip(RoundedCornerShape(dimensions.cornerRadius))
+            }
         ) {
             if (hidePlayerThumbnail) {
                 HiddenThumbnailPlaceholder(textBackgroundColor = textBackgroundColor)

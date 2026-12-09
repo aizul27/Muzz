@@ -7,33 +7,15 @@
 package com.metrolist.music.ui.player
 
 import android.annotation.SuppressLint
-import android.view.TextureView
-import androidx.compose.ui.platform.LocalContext
-import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackException
-import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.datasource.ResolvingDataSource
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import com.metrolist.innertube.YouTube
-import com.metrolist.music.utils.YTPlayerUtils
-import com.metrolist.innertube.models.YouTubeClient
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlin.math.abs
-import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
-import com.metrolist.music.ui.component.muzzGlassSurface
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -44,79 +26,99 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import com.metrolist.music.LocalPlayerConnection
+import com.metrolist.music.ui.component.muzzGlassSurface
 import kotlinx.coroutines.delay
 
 internal val MeloflowVideoOnKey = booleanPreferencesKey("meloflowVideoOn")
 
-private fun videoHtml(videoId: String): String =
-    """
-    <html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta name="referrer" content="strict-origin-when-cross-origin">
-    <style>
-      html,body{margin:0;height:100%;background:#000;overflow:hidden}
-      #p{position:absolute;top:50%;left:50%;width:max(100vw,177.78vh);height:max(56.25vw,100vh);
-         transform:translate(-50%,-50%);pointer-events:none;border:0}
-    </style></head><body><div id="p"></div>
-    <script src="https://www.youtube.com/iframe_api"></script>
-    <script>
-      var pl=null, ok=false;
-      function onYouTubeIframeAPIReady(){
-        pl=new YT.Player('p',{videoId:'$videoId',
-          playerVars:{origin:'https://www.youtube.com',controls:0,disablekb:1,fs:0,modestbranding:1,playsinline:1,rel:0,iv_load_policy:3,autoplay:1,mute:1},
-          events:{
-            onReady:function(e){e.target.mute();e.target.setVolume(0);ok=true;A.ready();},
-            onError:function(e){A.fail(''+e.data);}
-          }});
-      }
-      function sync(t,play){
-        if(!ok)return;
-        var c=pl.getCurrentTime();
-        if(Math.abs(c-t)>1.5){pl.seekTo(t,true);}
-        var s=pl.getPlayerState();
-        if(play&&s!==1&&s!==3){pl.playVideo();}
-        if(!play&&s===1){pl.pauseVideo();}
-      }
-    </script></body></html>
-    """.trimIndent()
+/**
+ * Skrip yang dipasang di halaman tonton YouTube: bisukan video, sembunyikan semua elemen selain video,
+ * penuhi kotak, dan lewati iklan kalau muncul.
+ */
+private const val PAGE_SCRIPT = """
+(function(){
+  if (window.__melo) return; window.__melo = true;
+  var st = document.createElement('style');
+  st.textContent =
+    'html,body{background:#000!important;overflow:hidden!important}' +
+    'body *{visibility:hidden!important}' +
+    'video{visibility:visible!important;position:fixed!important;top:0!important;left:0!important;' +
+    'width:100vw!important;height:100vh!important;object-fit:cover!important;z-index:2147483647!important;background:#000!important}';
+  document.documentElement.appendChild(st);
+  setInterval(function(){
+    var v = document.querySelector('video');
+    if (!v) return;
+    v.muted = true; v.volume = 0;
+    v.removeAttribute('controls');
+    var ad = document.querySelector('.ad-showing');
+    if (ad) {
+      var b = document.querySelector('.ytp-ad-skip-button, .ytp-skip-ad-button, .ytp-ad-skip-button-modern');
+      if (b) b.click();
+      else if (isFinite(v.duration) && v.duration > 0) v.currentTime = v.duration;
+    }
+  }, 400);
+  window.meloSync = function(t, play) {
+    var v = document.querySelector('video');
+    if (!v || document.querySelector('.ad-showing')) return;
+    if (Math.abs(v.currentTime - t) > 1.5) v.currentTime = t;
+    if (play && v.paused) v.play();
+    if (!play && !v.paused) v.pause();
+  };
+  window.meloReady = function() {
+    var v = document.querySelector('video');
+    return !!(v && v.readyState >= 2 && v.currentTime > 0 && !document.querySelector('.ad-showing'));
+  };
+})();
+"""
 
 /**
- * Video klip lagu (tanpa suara) yang disinkronkan dengan lagu yang sedang diputar.
- * Suara tetap dari pemutar Meloflow; video hanya tampilan.
+ * Video klip lagu (tanpa suara), diputar lewat halaman tonton YouTube di dalam aplikasi dan disinkronkan
+ * dengan lagu yang sedang diputar. Suara tetap dari pemutar Meloflow.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun EmbedVideoView(
+internal fun MeloflowVideoView(
     videoId: String,
     modifier: Modifier = Modifier,
     onFailed: () -> Unit = {},
-    nativeReason: String = "",
 ) {
     val pc = LocalPlayerConnection.current ?: return
     var ready by remember(videoId) { mutableStateOf(false) }
     var failed by remember(videoId) { mutableStateOf(false) }
-    var errorCode by remember(videoId) { mutableStateOf("") }
     var web by remember { mutableStateOf<WebView?>(null) }
 
-    LaunchedEffect(failed) {
-        if (failed) {
-            delay(5000)
-            onFailed()
+    // tunggu video siap (maksimal 30 detik), lalu sinkronkan tiap detik
+    LaunchedEffect(videoId) {
+        var waited = 0
+        while (!ready && !failed) {
+            web?.evaluateJavascript("(window.meloReady&&window.meloReady())?'1':'0'") { r ->
+                if (r != null && r.contains("1")) ready = true
+            }
+            delay(500)
+            waited += 500
+            if (waited >= 30000 && !ready) failed = true
+        }
+        while (ready && !failed) {
+            val t = pc.player.currentPosition / 1000.0
+            val playing = pc.player.isPlaying
+            web?.evaluateJavascript("window.meloSync&&window.meloSync($t,$playing)", null)
+            delay(1000)
         }
     }
 
-    LaunchedEffect(videoId, ready) {
-        while (ready) {
-            val t = pc.player.currentPosition / 1000.0
-            val playing = pc.player.isPlaying
-            web?.evaluateJavascript("sync($t,$playing)", null)
-            delay(1000)
+    LaunchedEffect(failed) {
+        if (failed) {
+            delay(3500)
+            onFailed()
         }
     }
 
@@ -135,46 +137,35 @@ private fun EmbedVideoView(
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
-                    // WebView bisa gagal dibuat di sebagian HP (misal dipakai dua proses sekaligus). Jangan sampai membuat aplikasi crash.
                     val created = runCatching { WebView(ctx) }.getOrNull()
                     if (created == null) {
                         failed = true
                         android.view.View(ctx)
-                    } else created.apply {
-                        setBackgroundColor(android.graphics.Color.BLACK)
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.mediaPlaybackRequiresUserGesture = false
-                        isVerticalScrollBarEnabled = false
-                        isHorizontalScrollBarEnabled = false
-                        addJavascriptInterface(
-                            object {
-                                @JavascriptInterface
-                                fun ready() {
-                                    post { ready = true }
-                                }
-
-                                @JavascriptInterface
-                                fun fail(code: String) {
-                                    post {
-                                        errorCode = code
-                                        failed = true
+                    } else {
+                        created.apply {
+                            setBackgroundColor(android.graphics.Color.BLACK)
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.mediaPlaybackRequiresUserGesture = false
+                            isVerticalScrollBarEnabled = false
+                            isHorizontalScrollBarEnabled = false
+                            webViewClient =
+                                object : WebViewClient() {
+                                    override fun onPageFinished(view: WebView, url: String?) {
+                                        view.evaluateJavascript(PAGE_SCRIPT, null)
                                     }
                                 }
-                            },
-                            "A",
-                        )
-                        runCatching {
-                            loadDataWithBaseURL("https://www.youtube.com", videoHtml(videoId), "text/html", "utf-8", null)
-                        }.onFailure { failed = true }
-                        web = this
+                            runCatching { loadUrl("https://m.youtube.com/watch?v=$videoId") }
+                                .onFailure { failed = true }
+                            web = this
+                        }
                     }
                 },
             )
         }
         if (failed || !ready) {
             Text(
-                text = if (failed) "Video tidak bisa diputar.\nLangsung: $nativeReason\nEmbed: kode ${errorCode.ifBlank { "-" }}" else "Memuat video...",
+                text = if (failed) "Video tidak bisa diputar, kembali ke audio" else "Memuat video...",
                 color = Color.White.copy(alpha = 0.8f),
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center,
@@ -222,178 +213,5 @@ internal fun MeloflowAudioVideoToggle(
                 )
             }
         }
-    }
-}
-
-private data class VideoSrc(
-    val url: String,
-    val userAgent: String,
-    val client: String,
-    val contentLength: Long?,
-    val headers: Map<String, String> = emptyMap(),
-)
-
-/** Cari alamat aliran video langsung dari YouTube (tanpa embed), satu kandidat per klien. */
-private suspend fun resolveVideoSources(videoId: String): Pair<List<VideoSrc>, String> =
-    withContext(Dispatchers.IO) {
-        val log = StringBuilder()
-        val out = ArrayList<VideoSrc>()
-        // Jalur utama: sama dengan yang dipakai untuk audio (WEB_REMIX + PoToken), paling mungkin diterima YouTube
-        val main = YTPlayerUtils.meloflowVideoStream(videoId)
-        main.getOrNull()?.let {
-            out.add(VideoSrc(it.url, it.headers["User-Agent"].orEmpty(), "WEB", it.contentLength, it.headers))
-        }
-        main.exceptionOrNull()?.let { log.append("WEB:${it.message?.take(60)} ") }
-        val clients =
-            listOf(
-                "IOS" to YouTubeClient.IOS,
-                "VR" to YouTubeClient.ANDROID_VR_1_65_10,
-                "VR2" to YouTubeClient.ANDROID_VR_NO_AUTH,
-                "TV" to YouTubeClient.TVHTML5,
-            )
-        for ((label, client) in clients) {
-            val resp = runCatching { YouTube.player(videoId, client = client).getOrNull() }.getOrNull()
-            if (resp == null) {
-                log.append("$label:tanpa-respon ")
-                continue
-            }
-            val data = resp.streamingData
-            val all = ((data?.formats ?: emptyList()) + (data?.adaptiveFormats ?: emptyList())).filter { it.width != null }
-            val withUrl = all.filter { it.url != null && it.mimeType.startsWith("video/mp4") }
-            log.append("$label:${resp.playabilityStatus.status} v=${all.size} u=${withUrl.size} ")
-            val pick =
-                withUrl.filter { (it.height ?: 0) in 240..720 }.maxByOrNull { it.height ?: 0 }
-                    ?: withUrl.minByOrNull { it.height ?: Int.MAX_VALUE }
-            val url = pick?.url ?: continue
-            out.add(VideoSrc(url, client.userAgent, label, pick.contentLength))
-        }
-        out to log.toString().trim()
-    }
-
-/** Video asli lagu, diputar langsung (tanpa suara) dan disinkronkan dengan pemutar utama. */
-@Composable
-private fun NativeVideoView(
-    videoId: String,
-    modifier: Modifier = Modifier,
-    onFailed: (String) -> Unit,
-) {
-    val pc = LocalPlayerConnection.current ?: return
-    val context = LocalContext.current
-    var player by remember(videoId) { mutableStateOf<ExoPlayer?>(null) }
-    var rendered by remember(videoId) { mutableStateOf(false) }
-
-    LaunchedEffect(videoId) {
-        val (sources, diag) = resolveVideoSources(videoId)
-        if (sources.isEmpty()) {
-            onFailed("tanpa alamat [$diag]")
-            return@LaunchedEffect
-        }
-        val errors = StringBuilder()
-        for (src in sources) {
-            val http =
-                DefaultHttpDataSource
-                    .Factory()
-                    .setUserAgent(src.userAgent)
-                    .setDefaultRequestProperties(src.headers)
-                    .setAllowCrossProtocolRedirects(true)
-                    .setConnectTimeoutMs(15000)
-                    .setReadTimeoutMs(20000)
-            // YouTube menahan permintaan tanpa parameter range, jadi minta seluruh rentang secara eksplisit
-            val factory =
-                ResolvingDataSource.Factory(http) { spec ->
-                    val total = src.contentLength
-                    if (total != null && total > 0 && spec.position < total) {
-                        spec.withUri(
-                            spec.uri
-                                .buildUpon()
-                                .appendQueryParameter("range", "${spec.position}-${total - 1}")
-                                .build(),
-                        )
-                    } else {
-                        spec
-                    }
-                }
-            val p =
-                ExoPlayer
-                    .Builder(context)
-                    .setMediaSourceFactory(DefaultMediaSourceFactory(factory))
-                    .build()
-            var err: String? = null
-            try {
-                p.volume = 0f
-                p.addListener(
-                    object : androidx.media3.common.Player.Listener {
-                        override fun onPlayerError(error: PlaybackException) {
-                            err = "${src.client} ${error.errorCode}"
-                        }
-
-                        override fun onRenderedFirstFrame() {
-                            rendered = true
-                        }
-                    },
-                )
-                p.setMediaItem(MediaItem.fromUri(src.url))
-                p.prepare()
-                p.seekTo(pc.player.currentPosition)
-                p.playWhenReady = true
-                player = p
-                var waited = 0
-                while (err == null && !rendered && waited < 15000) {
-                    delay(250)
-                    waited += 250
-                }
-                if (err != null || !rendered) {
-                    errors.append(err ?: "${src.client} waktu habis").append(' ')
-                    player = null
-                    p.release()
-                    continue
-                }
-                while (true) {
-                    val target = pc.player.currentPosition
-                    if (abs(p.currentPosition - target) > 1200) p.seekTo(target)
-                    p.playWhenReady = pc.player.isPlaying
-                    delay(1000)
-                }
-            } finally {
-                player = null
-                p.release()
-            }
-        }
-        onFailed(errors.toString().trim())
-    }
-
-    Box(modifier.background(Color.Black)) {
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            factory = { ctx -> TextureView(ctx) },
-            update = { tv -> player?.setVideoTextureView(tv) },
-        )
-        if (!rendered) {
-            Text(
-                text = "Memuat video...",
-                color = Color.White.copy(alpha = 0.8f),
-                fontSize = 13.sp,
-                modifier = Modifier.align(Alignment.Center),
-            )
-        }
-    }
-}
-
-/** Coba putar langsung dulu; kalau gagal, coba pemutar embed YouTube; kalau gagal juga, kembali ke audio. */
-@Composable
-internal fun MeloflowVideoView(
-    videoId: String,
-    modifier: Modifier = Modifier,
-    onFailed: () -> Unit = {},
-) {
-    var useEmbed by remember(videoId) { mutableStateOf(false) }
-    var nativeReason by remember(videoId) { mutableStateOf("") }
-    if (!useEmbed) {
-        NativeVideoView(videoId, modifier, onFailed = {
-            nativeReason = it
-            useEmbed = true
-        })
-    } else {
-        EmbedVideoView(videoId, modifier, onFailed, nativeReason)
     }
 }

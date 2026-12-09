@@ -524,7 +524,7 @@ private fun ThumbnailItem(
                         .fillMaxSize()
                 }
             )
-            .padding(horizontal = PlayerHorizontalPadding)
+            .padding(horizontal = if (videoBand) 0.dp else PlayerHorizontalPadding)
             .graphicsLayer {
                 // Render entire thumbnail item on separate hardware layer for smooth animations
                 compositingStrategy = CompositingStrategy.Offscreen
@@ -565,11 +565,10 @@ private fun ThumbnailItem(
         Box(
             modifier = if (videoBand) {
                 Modifier.layout { measurable, constraints ->
-                    val pad = PlayerHorizontalPadding.roundToPx()
-                    val w = constraints.maxWidth + pad * 2
+                    val w = constraints.maxWidth
                     val h = (w * 9f / 16f).toInt()
                     val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
-                    layout(constraints.maxWidth, h) { placeable.place(-pad, 0) }
+                    layout(w, h) { placeable.place(0, 0) }
                 }
             } else {
                 Modifier

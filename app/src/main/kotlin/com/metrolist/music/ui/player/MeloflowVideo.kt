@@ -7,6 +7,18 @@
 package com.metrolist.music.ui.player
 
 import android.annotation.SuppressLint
+import android.view.TextureView
+import androidx.compose.ui.platform.LocalContext
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.metrolist.innertube.YouTube
+import com.metrolist.innertube.models.YouTubeClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.compose.foundation.background
@@ -78,7 +90,7 @@ private fun videoHtml(videoId: String): String =
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-internal fun MeloflowVideoView(
+private fun EmbedVideoView(
     videoId: String,
     modifier: Modifier = Modifier,
     onFailed: () -> Unit = {},
@@ -207,5 +219,116 @@ internal fun MeloflowAudioVideoToggle(
                 )
             }
         }
+    }
+}
+
+private data class VideoSrc(
+    val url: String,
+    val userAgent: String,
+)
+
+/** Cari alamat aliran video (mp4, maksimal 720p) langsung dari YouTube, tanpa pemutar embed. */
+private suspend fun resolveVideoSource(videoId: String): VideoSrc? =
+    withContext(Dispatchers.IO) {
+        for (client in listOf(YouTubeClient.IOS, YouTubeClient.ANDROID_VR_1_65_10)) {
+            val data = runCatching { YouTube.player(videoId, client = client).getOrNull()?.streamingData }.getOrNull() ?: continue
+            val pick =
+                ((data.formats ?: emptyList()) + data.adaptiveFormats)
+                    .filter { it.url != null && it.width != null && it.mimeType.startsWith("video/mp4") }
+                    .filter { (it.height ?: 0) in 240..720 }
+                    .maxByOrNull { it.height ?: 0 }
+            val url = pick?.url
+            if (url != null) return@withContext VideoSrc(url, client.userAgent)
+        }
+        null
+    }
+
+/** Video asli lagu, diputar langsung (tanpa suara) dan disinkronkan dengan pemutar utama. */
+@Composable
+private fun NativeVideoView(
+    videoId: String,
+    modifier: Modifier = Modifier,
+    onFailed: (String) -> Unit,
+) {
+    val pc = LocalPlayerConnection.current ?: return
+    val context = LocalContext.current
+    var player by remember(videoId) { mutableStateOf<ExoPlayer?>(null) }
+    var rendered by remember(videoId) { mutableStateOf(false) }
+
+    LaunchedEffect(videoId) {
+        val src = resolveVideoSource(videoId)
+        if (src == null) {
+            onFailed("alamat video tidak ditemukan")
+            return@LaunchedEffect
+        }
+        val http =
+            DefaultHttpDataSource
+                .Factory()
+                .setUserAgent(src.userAgent)
+                .setAllowCrossProtocolRedirects(true)
+        val p =
+            ExoPlayer
+                .Builder(context)
+                .setMediaSourceFactory(DefaultMediaSourceFactory(http))
+                .build()
+        try {
+            p.volume = 0f
+            p.addListener(
+                object : androidx.media3.common.Player.Listener {
+                    override fun onPlayerError(error: PlaybackException) {
+                        onFailed("putar ${error.errorCode}")
+                    }
+
+                    override fun onRenderedFirstFrame() {
+                        rendered = true
+                    }
+                },
+            )
+            p.setMediaItem(MediaItem.fromUri(src.url))
+            p.prepare()
+            p.seekTo(pc.player.currentPosition)
+            p.playWhenReady = pc.player.isPlaying
+            player = p
+            while (true) {
+                val target = pc.player.currentPosition
+                if (abs(p.currentPosition - target) > 1200) p.seekTo(target)
+                p.playWhenReady = pc.player.isPlaying
+                delay(1000)
+            }
+        } finally {
+            player = null
+            p.release()
+        }
+    }
+
+    Box(modifier.background(Color.Black)) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx -> TextureView(ctx) },
+            update = { tv -> player?.setVideoTextureView(tv) },
+        )
+        if (!rendered) {
+            Text(
+                text = "Memuat video...",
+                color = Color.White.copy(alpha = 0.8f),
+                fontSize = 13.sp,
+                modifier = Modifier.align(Alignment.Center),
+            )
+        }
+    }
+}
+
+/** Coba putar langsung dulu; kalau gagal, coba pemutar embed YouTube; kalau gagal juga, kembali ke audio. */
+@Composable
+internal fun MeloflowVideoView(
+    videoId: String,
+    modifier: Modifier = Modifier,
+    onFailed: () -> Unit = {},
+) {
+    var useEmbed by remember(videoId) { mutableStateOf(false) }
+    if (!useEmbed) {
+        NativeVideoView(videoId, modifier, onFailed = { useEmbed = true })
+    } else {
+        EmbedVideoView(videoId, modifier, onFailed)
     }
 }

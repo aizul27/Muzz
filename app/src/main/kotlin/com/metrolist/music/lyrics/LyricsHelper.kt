@@ -20,6 +20,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -66,9 +67,13 @@ constructor(
         }
 
         if (!isNetworkAvailable) {
+            MeloflowLyricsDiag.last.value =
+                MeloflowLyricsDiag.Report(mediaMetadata.id, mediaMetadata.title, false, emptyList(), 0)
             return LyricsWithProvider(LYRICS_NOT_FOUND, PROVIDER_NONE)
         }
 
+        val startAt = System.currentTimeMillis()
+        val diag = java.util.concurrent.ConcurrentHashMap<String, MeloflowLyricsDiagLine>()
         val result = withTimeoutOrNull(MAX_LYRICS_FETCH_MS) {
             val cleanedTitle = LyricsUtils.cleanTitleForSearch(mediaMetadata.title)
             val enabledProviders = orderedProviders.filter { it.isEnabled(context) }
@@ -84,7 +89,8 @@ constructor(
                 val fetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
                 val jobs = enabledProviders.map { provider ->
                     provider to fetchScope.async {
-                        try {
+                        val t0 = System.currentTimeMillis()
+                        (try {
                             withTimeoutOrNull(PER_PROVIDER_TIMEOUT_MS) {
                                 provider.getLyrics(
                                     context,
@@ -99,7 +105,18 @@ constructor(
                             throw e
                         } catch (e: Exception) {
                             Timber.tag("LyricsHelper").w("${provider.name} threw: ${e.message}")
+                            diag[provider.name] = MeloflowLyricsDiagLine(provider.name, "error: ${e.javaClass.simpleName} ${e.message ?: ""}".take(90), System.currentTimeMillis() - t0)
                             null
+                        }).also { r ->
+                            if (!diag.containsKey(provider.name)) {
+                                val ms = System.currentTimeMillis() - t0
+                                diag[provider.name] =
+                                    when {
+                                        r == null -> MeloflowLyricsDiagLine(provider.name, "timeout (lebih dari ${PER_PROVIDER_TIMEOUT_MS / 1000} dtk)", ms)
+                                        r.isSuccess -> MeloflowLyricsDiagLine(provider.name, "dapat lirik", ms)
+                                        else -> MeloflowLyricsDiagLine(provider.name, "gagal: ${r.exceptionOrNull()?.message ?: "tidak ditemukan"}".take(90), ms)
+                                    }
+                            }
                         }
                     }
                 }
@@ -113,6 +130,7 @@ constructor(
                         break
                     } else if (text != null) {
                         Timber.tag("LyricsHelper").w("${provider.name} ditolak: bahasa tidak cocok")
+                        diag[provider.name]?.let { diag[provider.name] = it.copy(outcome = "ditolak: bahasa tidak cocok") }
                     } else {
                         Timber.tag("LyricsHelper").w("${provider.name} failed: ${r?.exceptionOrNull()?.message ?: "timeout or exception"}")
                     }
@@ -126,8 +144,19 @@ constructor(
             LyricsWithProvider(LYRICS_NOT_FOUND, PROVIDER_NONE)
         }
 
+        MeloflowLyricsDiag.last.value =
+            MeloflowLyricsDiag.Report(
+                mediaMetadata.id,
+                mediaMetadata.title,
+                true,
+                enabledForDiag(orderedProviders).map { n -> diag[n] ?: MeloflowLyricsDiagLine(n, "belum selesai / dibatalkan", 0) },
+                System.currentTimeMillis() - startAt,
+            )
         return result ?: LyricsWithProvider(LYRICS_NOT_FOUND, PROVIDER_NONE)
     }
+
+    private fun enabledForDiag(list: List<LyricsProvider>): List<String> =
+        list.filter { it.isEnabled(context) }.map { it.name }
 
     suspend fun getAllLyrics(
         mediaId: String,
@@ -247,3 +276,22 @@ data class LyricsWithProvider(
     val lyrics: String,
     val provider: String,
 )
+
+/** Laporan pencarian lirik terakhir: per sumber, hasil dan lama (ms). Ditampilkan di panel "Sumber lirik". */
+data class MeloflowLyricsDiagLine(
+    val provider: String,
+    val outcome: String,
+    val millis: Long,
+)
+
+object MeloflowLyricsDiag {
+    data class Report(
+        val mediaId: String,
+        val title: String,
+        val network: Boolean,
+        val lines: List<MeloflowLyricsDiagLine>,
+        val total: Long,
+    )
+
+    val last = MutableStateFlow<Report?>(null)
+}

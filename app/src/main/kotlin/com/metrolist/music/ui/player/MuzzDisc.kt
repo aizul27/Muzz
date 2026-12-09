@@ -189,7 +189,7 @@ private fun RunningLyrics() {
     LaunchedEffect(metadata?.id, raw == null) {
         val song = metadata ?: return@LaunchedEffect
         if (raw != null) return@LaunchedEffect
-        delay(800)
+        delay(100)
         withContext(Dispatchers.IO) {
             try {
                 val helper = EntryPointAccessors.fromApplication(
@@ -227,20 +227,10 @@ private fun RunningLyrics() {
     val menuState = com.metrolist.music.ui.component.LocalMenuState.current
     val providerName = entity?.takeIf { it.id == metadata?.id && it.provider != "Unknown" }?.provider
     Column(
-        modifier = Modifier.fillMaxWidth().height(108.dp).padding(top = 4.dp),
+        modifier = Modifier.fillMaxWidth().height(84.dp).padding(top = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(
-            text = "Lirik dari ${providerName ?: "..."} \u25BE",
-            color = color.copy(alpha = 0.55f),
-            fontSize = 12.sp,
-            modifier =
-                Modifier
-                    .clip(CircleShape)
-                    .clickable { menuState.show { MeloflowLyricsSourceSheet() } }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-        )
         if (lines.isEmpty()) {
             val message = when (raw) {
                 null -> "Mencari lirik..."

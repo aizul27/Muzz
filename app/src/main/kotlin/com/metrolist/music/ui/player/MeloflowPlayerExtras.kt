@@ -10,7 +10,9 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.provider.Settings
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -224,6 +226,7 @@ internal fun MeloflowVolumeRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BarIcon(
     icon: Int,
@@ -232,6 +235,7 @@ private fun BarIcon(
     idleTint: Color,
     label: String? = null,
     enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     Box(
@@ -246,7 +250,7 @@ private fun BarIcon(
                         Modifier
                     },
                 ).clip(CircleShape)
-                .clickable(enabled = enabled, onClick = onClick),
+                .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
     ) {
         if (label != null) {
             Text(text = label, color = activeTint, fontSize = 10.sp, maxLines = 1)
@@ -281,6 +285,7 @@ internal fun MeloflowBottomBar(
     controlsEnabled: Boolean,
 ) {
     val context = LocalContext.current
+    val lyricsMenuState = LocalMenuState.current
     val (showLyrics) = rememberPreference(MeloflowBarLyricsKey, true)
     val (showQueue) = rememberPreference(MeloflowBarQueueKey, true)
     val (showShare) = rememberPreference(MeloflowBarShareKey, true)
@@ -294,7 +299,14 @@ internal fun MeloflowBottomBar(
         modifier = Modifier.fillMaxWidth(),
     ) {
         if (showLyrics) {
-            BarIcon(R.drawable.lyrics, showInlineLyrics, activeTint, idleTint, onClick = onToggleLyrics)
+            BarIcon(
+                R.drawable.lyrics,
+                showInlineLyrics,
+                activeTint,
+                idleTint,
+                onLongClick = { lyricsMenuState.show { MeloflowLyricsSourceSheet() } },
+                onClick = onToggleLyrics,
+            )
         }
         if (showQueue) {
             BarIcon(R.drawable.queue_music, false, activeTint, idleTint, onClick = onQueue)

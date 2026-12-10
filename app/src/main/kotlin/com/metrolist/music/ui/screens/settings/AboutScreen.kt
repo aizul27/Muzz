@@ -14,6 +14,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -512,9 +513,96 @@ private fun QrisDialog(onDismiss: () -> Unit) {
                 color = White70,
                 fontSize = 13.sp,
             )
+            Spacer(Modifier.height(12.dp))
+            // simpan gambar QRIS ke galeri, lalu bisa diimpor lewat menu "Scan dari galeri" di e-wallet
+            val ctx = LocalContext.current
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White)
+                        .clickable { saveQrisToGallery(ctx) },
+            ) {
+                Text("Simpan QRIS ke galeri", color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+            // tombol aplikasi pembayaran yang terpasang di HP
+            val wallets =
+                remember {
+                    listOf(
+                        "GoPay" to "com.gojek.app",
+                        "DANA" to "id.dana",
+                        "OVO" to "ovo.id",
+                        "ShopeePay" to "com.shopee.id",
+                        "LinkAja" to "com.telkom.mwallet",
+                        "BCA mobile" to "com.bca",
+                        "Livin'" to "id.bmri.livin",
+                        "BRImo" to "id.co.bri.brimo",
+                    ).filter { (_, pkg) -> ctx.packageManager.getLaunchIntentForPackage(pkg) != null }
+                }
+            if (wallets.isNotEmpty()) {
+                Spacer(Modifier.height(10.dp))
+                Text("Buka aplikasi pembayaran:", color = White70, fontSize = 12.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                ) {
+                    wallets.forEach { (name, pkg) ->
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier =
+                                Modifier
+                                    .height(38.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(50))
+                                    .clickable {
+                                        ctx.packageManager.getLaunchIntentForPackage(pkg)?.let { ctx.startActivity(it) }
+                                    }.padding(horizontal = 16.dp),
+                        ) {
+                            Text(name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Di aplikasi itu pilih Scan, lalu impor dari galeri.",
+                    color = White70,
+                    fontSize = 11.sp,
+                )
+            }
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.about_close), color = Color.White)
             }
         }
     }
+}
+
+/** Menyimpan gambar QRIS ke galeri (folder Pictures/Meloflow). Android 10 ke atas. */
+private fun saveQrisToGallery(context: android.content.Context) {
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) {
+        android.widget.Toast.makeText(context, "Di Android 9 ke bawah, simpan lewat tangkapan layar.", android.widget.Toast.LENGTH_LONG).show()
+        return
+    }
+    val ok =
+        runCatching {
+            val bitmap = android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.qris)
+            val values =
+                android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "QRIS_Meloflow.png")
+                    put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Meloflow")
+                }
+            val uri =
+                context.contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: error("tidak bisa membuat berkas")
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+            }
+        }.isSuccess
+    android.widget.Toast
+        .makeText(context, if (ok) "QRIS tersimpan di galeri (Pictures/Meloflow)" else "Gagal menyimpan QRIS", android.widget.Toast.LENGTH_LONG)
+        .show()
 }

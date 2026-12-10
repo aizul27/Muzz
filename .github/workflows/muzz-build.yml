@@ -53,12 +53,27 @@ jobs:
           METROLIST_APPLICATION_ID: com.aizulramdn27.meloflow
           METROLIST_APP_NAME: Meloflow
       - name: Tanda tangani APK
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_B64 }}
+          RELEASE_KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          RELEASE_KS_ALIAS: ${{ secrets.KEY_ALIAS }}
+          RELEASE_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
         run: |
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           APK=$(ls app/build/outputs/apk/izzy/release/*.apk | head -n 1)
           mkdir -p hasil
           "$BT/zipalign" -p -f 4 "$APK" hasil/aligned.apk
-          "$BT/apksigner" sign --ks ~/.android/debug.keystore --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out hasil/Meloflow.apk hasil/aligned.apk
+          if [ -n "$KS_B64" ]; then
+            echo "Menandatangani dengan kunci RILIS"
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            KS="$RUNNER_TEMP/release.jks"; ALIAS="$RELEASE_KS_ALIAS"
+            export SIGN_KS_PASS="$RELEASE_KS_PASS" SIGN_KEY_PASS="$RELEASE_KEY_PASS"
+          else
+            echo "PERINGATAN: kunci rilis belum diatur, memakai kunci debug"
+            KS="$HOME/.android/debug.keystore"; ALIAS="androiddebugkey"
+            export SIGN_KS_PASS="android" SIGN_KEY_PASS="android"
+          fi
+          "$BT/apksigner" sign --ks "$KS" --ks-key-alias "$ALIAS" --ks-pass env:SIGN_KS_PASS --key-pass env:SIGN_KEY_PASS --out hasil/Meloflow.apk hasil/aligned.apk
           "$BT/apksigner" verify --print-certs hasil/Meloflow.apk
       - uses: actions/upload-artifact@v6
         with:

@@ -128,6 +128,7 @@ object YTPlayerUtils {
         connectivityManager: ConnectivityManager,
         contentHints: ContentHints = ContentHints(),
     ): Result<PlaybackData> = runCatching {
+        MeloflowPlayTrace.start(videoId)
         Timber.tag(TAG).d("=== PLAYER RESPONSE FOR PLAYBACK ===")
         Timber.tag(TAG).d("videoId: $videoId")
         Timber.tag(TAG).d("playlistId: $playlistId")
@@ -145,6 +146,7 @@ object YTPlayerUtils {
         // Get signature timestamp (same as before for normal content)
         val signatureTimestamp = getSignatureTimestampOrNull(videoId)
         Timber.tag(logTag).d("Signature timestamp: ${signatureTimestamp.timestamp}")
+        MeloflowPlayTrace.mark("Signature timestamp")
 
         // Generate PoToken
         var poToken: PoTokenResult? = null
@@ -161,6 +163,7 @@ object YTPlayerUtils {
             }
         }
 
+        MeloflowPlayTrace.mark("PoToken")
         // Try WEB_REMIX with signature timestamp and poToken (same as before)
         Timber.tag(logTag).d("Attempting to get player response using MAIN_CLIENT: ${MAIN_CLIENT.clientName}")
         val mainPlayerResponse = YouTube
@@ -168,6 +171,7 @@ object YTPlayerUtils {
             .onFailure { Timber.tag(logTag).w(it, "Metadata client failed; continuing with playback fallbacks") }
             .getOrNull()
 
+        MeloflowPlayTrace.mark("Respons WEB_REMIX")
         // Debug uploaded track response
         if (isUploadedTrack || playlistId?.contains("MLPT") == true) {
             println("[PLAYBACK_DEBUG] Main player response status: ${mainPlayerResponse?.playabilityStatus?.status}")
@@ -422,6 +426,7 @@ object YTPlayerUtils {
                     Timber.tag(TAG)
                         .i("Playback: client=${currentClient.clientName}, videoId=$videoId")
                     successClient = currentClient
+                    MeloflowPlayTrace.mark("Stream siap (${currentClient.clientName})")
                     break
                 }
 
@@ -440,6 +445,7 @@ object YTPlayerUtils {
                     Timber.tag(logTag).d("WEB_REMIX — skipping HEAD validation, letting ExoPlayer try directly")
                     Timber.tag(TAG).i("Playback: client=${currentClient.clientName}, videoId=$videoId")
                     successClient = currentClient
+                    MeloflowPlayTrace.mark("Stream siap (${currentClient.clientName})")
                     break
                 }
 
@@ -449,6 +455,7 @@ object YTPlayerUtils {
                     // Log for release builds
                     Timber.tag(TAG).i("Playback: client=${currentClient.clientName}, videoId=$videoId")
                     successClient = currentClient
+                    MeloflowPlayTrace.mark("Stream siap (${currentClient.clientName})")
                     break
                 } else {
                     Timber.tag(logTag).d("Stream validation failed for client: ${currentClient.clientName}")

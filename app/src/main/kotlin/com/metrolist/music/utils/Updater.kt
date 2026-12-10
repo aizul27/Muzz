@@ -38,6 +38,9 @@ object Updater {
     private var cachedReleaseInfo: ReleaseInfo? = null
     private var cachedAllReleases: List<ReleaseInfo> = emptyList()
     
+    /** Meloflow: pembaruan dari repo Metrolist asli dimatikan supaya pengguna tidak diarahkan ke aplikasi lain. */
+    private const val UPSTREAM_UPDATES_ENABLED = false
+
     private const val CHECK_INTERVAL_MILLIS = 2 * 60 * 60 * 1000L // 2 hours
     private const val GITHUB_API_BASE = "https://api.github.com/repos/MetrolistGroup/Metrolist"
     private const val KMP_RELEASES_URL = "https://api.github.com/repos/MetrolistGroup/Metrolist-KMP/releases?per_page=30"
@@ -125,6 +128,7 @@ object Updater {
     suspend fun getLatestRelease(forceRefresh: Boolean = false): Result<ReleaseInfo> =
         withContext(Dispatchers.IO) {
             runCatching {
+                if (!UPSTREAM_UPDATES_ENABLED) error("Pembaruan dari Metrolist dimatikan")
                 // Return cached if available and not forcing refresh
                 if (cachedReleaseInfo != null && !forceRefresh) {
                     return@runCatching cachedReleaseInfo!!
@@ -154,6 +158,7 @@ object Updater {
     suspend fun getAllReleases(forceRefresh: Boolean = false): Result<List<ReleaseInfo>> =
         withContext(Dispatchers.IO) {
             runCatching {
+                if (!UPSTREAM_UPDATES_ENABLED) error("Pembaruan dari Metrolist dimatikan")
                 if (cachedAllReleases.isNotEmpty() && !forceRefresh) {
                     return@runCatching cachedAllReleases
                 }
@@ -197,6 +202,7 @@ object Updater {
     suspend fun getLatestKmpRelease(): Result<ReleaseInfo?> =
         withContext(Dispatchers.IO) {
             runCatching {
+                if (!UPSTREAM_UPDATES_ENABLED) error("Pembaruan dari Metrolist dimatikan")
                 val releases = JSONArray(client.get(KMP_RELEASES_URL).bodyAsText())
 
                 for (i in 0 until releases.length()) {
@@ -242,6 +248,7 @@ object Updater {
     suspend fun checkForUpdate(forceRefresh: Boolean = false): Result<Pair<ReleaseInfo?, Boolean>> =
         withContext(Dispatchers.IO) {
             runCatching {
+                if (!UPSTREAM_UPDATES_ENABLED) error("Pembaruan dari Metrolist dimatikan")
                 // Check if we should fetch (2 hour interval)
                 val shouldFetch = forceRefresh || 
                     (System.currentTimeMillis() - lastCheckTime) > CHECK_INTERVAL_MILLIS

@@ -164,31 +164,6 @@ internal fun MeloflowLyricsSourceSheet(viewModel: LyricsMenuViewModel = hiltView
                 }
             }
         }
-        // --- laporan pencarian terakhir (bukti, bukan tebakan) ---
-        val report by com.metrolist.music.lyrics.MeloflowLyricsDiag.last.collectAsState()
-        Spacer(Modifier.height(12.dp))
-        Text("Laporan pencarian", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        val rp = report?.takeIf { it.mediaId == md.id }
-        if (rp == null) {
-            Text(
-                "Belum ada laporan untuk lagu ini (lirik mungkin sudah tersimpan dari sebelumnya).",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            Text(
-                (if (rp.network) "Jaringan: tersambung" else "Jaringan: TIDAK tersambung") + " | total ${rp.total} ms",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            rp.lines.forEach { l ->
-                Text(
-                    "${l.provider}: ${l.outcome} (${l.millis} ms)",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
         Spacer(Modifier.height(24.dp))
     }
 }

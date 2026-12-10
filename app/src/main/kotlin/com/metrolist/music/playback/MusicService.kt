@@ -3884,14 +3884,6 @@ class MusicService :
                 requireNotNull(playbackData) {
                     getString(R.string.error_unknown)
                 }
-            // bukti waktu: kalau menyiapkan lagu lebih dari 6 detik, tampilkan rinciannya
-            com.metrolist.music.utils.MeloflowPlayTrace.report()?.let { (total, text) ->
-                if (total > 6000L) {
-                    android.os.Handler(android.os.Looper.getMainLooper()).post {
-                        android.widget.Toast.makeText(this@MusicService, "Lagu lambat disiapkan\n$text", android.widget.Toast.LENGTH_LONG).show()
-                    }
-                }
-            }
             run {
                 val format = nonNullPlayback.format
                 val loudnessDb = nonNullPlayback.audioConfig?.loudnessDb

@@ -9,6 +9,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -121,6 +124,8 @@ private fun DiscWithLyrics(artworkUri: String?, isCurrent: Boolean) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val angle = remember { mutableFloatStateOf(0f) }
+    var ambientOn by remember { mutableStateOf(false) }
+    if (ambientOn) MeloflowAmbientDialog(onDismiss = { ambientOn = false })
 
     LaunchedEffect(isPlaying, isCurrent) {
         if (!isPlaying || !isCurrent) return@LaunchedEffect
@@ -138,7 +143,12 @@ private fun DiscWithLyrics(artworkUri: String?, isCurrent: Boolean) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            modifier = Modifier.weight(1f).aspectRatio(1f, matchHeightConstraintsFirst = true),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .aspectRatio(1f, matchHeightConstraintsFirst = true)
+                    // tekan lama pada CD membuka mode Ambient
+                    .pointerInput(Unit) { detectTapGestures(onLongPress = { ambientOn = true }) },
             contentAlignment = Alignment.Center,
         ) {
             AsyncImage(

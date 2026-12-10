@@ -34,6 +34,14 @@
             <action android:name="android.media.action.DISPLAY_AUDIO_EFFECT_CONTROL_PANEL" />
         </intent>
         <package android:name="com.google.android.projection.gearhead" />
+        <package android:name="com.gojek.app" />
+        <package android:name="id.dana" />
+        <package android:name="ovo.id" />
+        <package android:name="com.shopee.id" />
+        <package android:name="com.telkom.mwallet" />
+        <package android:name="com.bca" />
+        <package android:name="id.bmri.livin" />
+        <package android:name="id.co.bri.brimo" />
     </queries>
     <application
         android:name=".App"

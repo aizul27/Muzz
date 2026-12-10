@@ -80,6 +80,8 @@ fun MuzzArtwork(
     cover: @Composable () -> Unit,
 ) {
     var discMode by rememberPreference(MuzzDiscModeKey, false)
+    var ambientOn by remember { mutableStateOf(false) }
+    if (ambientOn && isCurrent) MeloflowAmbientDialog(onDismiss = { ambientOn = false })
     var videoOn by rememberPreference(MeloflowVideoOnKey, false)
     val videoPc = LocalPlayerConnection.current
     val videoMeta = videoPc?.mediaMetadata?.collectAsState()?.value
@@ -97,7 +99,7 @@ fun MuzzArtwork(
                 cover()
             }
         } else if (discMode) {
-            DiscWithLyrics(artworkUri, isCurrent)
+            DiscWithLyrics(artworkUri, isCurrent) { ambientOn = true }
         } else {
             // mode ART layar tegak: sampul sudah digambar penuh sebagai latar pemutar
             val fullBleed = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
@@ -116,16 +118,27 @@ fun MuzzArtwork(
         ) {
             Text(if (discMode) "ART" else "CD", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
+        if (!videoActive && isCurrent) Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 8.dp, top = 64.dp)
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.55f))
+                .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape)
+                .clickable(onClickLabel = "Buka mode Ambient") { ambientOn = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("AMB", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
 
 @Composable
-private fun DiscWithLyrics(artworkUri: String?, isCurrent: Boolean) {
+private fun DiscWithLyrics(artworkUri: String?, isCurrent: Boolean, onOpenAmbient: () -> Unit) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val angle = remember { mutableFloatStateOf(0f) }
-    var ambientOn by remember { mutableStateOf(false) }
-    if (ambientOn) MeloflowAmbientDialog(onDismiss = { ambientOn = false })
 
     LaunchedEffect(isPlaying, isCurrent) {
         if (!isPlaying || !isCurrent) return@LaunchedEffect
@@ -148,7 +161,7 @@ private fun DiscWithLyrics(artworkUri: String?, isCurrent: Boolean) {
                     .weight(1f)
                     .aspectRatio(1f, matchHeightConstraintsFirst = true)
                     // tekan lama pada CD membuka mode Ambient
-                    .pointerInput(Unit) { detectTapGestures(onLongPress = { ambientOn = true }) },
+                    .pointerInput(Unit) { detectTapGestures(onLongPress = { onOpenAmbient() }) },
             contentAlignment = Alignment.Center,
         ) {
             AsyncImage(

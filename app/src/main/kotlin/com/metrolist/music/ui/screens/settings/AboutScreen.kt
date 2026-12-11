@@ -83,9 +83,6 @@ import com.metrolist.music.utils.rememberPreference
 
 private const val TIKTOK_URL = "https://tiktok.com/@iron_mind231"
 private const val INSTAGRAM_URL = "https://www.instagram.com/aizull_27"
-private const val LICENSE_URL = "https://github.com/aizul27/Muzz/blob/Muzz/LICENSE"
-private const val SOURCE_URL = "https://github.com/aizul27/Muzz/tree/Muzz"
-private const val METROLIST_URL = "https://github.com/MetrolistGroup/Metrolist"
 
 private val White70 = Color.White.copy(alpha = 0.7f)
 private val White50 = Color.White.copy(alpha = 0.5f)
@@ -250,24 +247,16 @@ fun AboutScreen(navController: NavController) {
                     icon = R.drawable.info,
                     title = stringResource(R.string.about_license),
                     subtitle = stringResource(R.string.about_license_desc),
-                    onClick = { uriHandler.openUri(LICENSE_URL) },
-                    trailing = { Icon(painterResource(R.drawable.navigate_next), null, tint = White70) },
+                    onClick = {},
+                    trailing = {},
                 )
                 HorizontalDivider(color = Color.White.copy(alpha = 0.1f), modifier = Modifier.padding(horizontal = 16.dp))
                 AboutRow(
-                    icon = R.drawable.github,
+                    icon = R.drawable.info,
                     title = stringResource(R.string.about_based_on),
                     subtitle = stringResource(R.string.about_based_on_desc),
-                    onClick = { uriHandler.openUri(METROLIST_URL) },
-                    trailing = { Icon(painterResource(R.drawable.navigate_next), null, tint = White70) },
-                )
-                HorizontalDivider(color = Color.White.copy(alpha = 0.1f), modifier = Modifier.padding(horizontal = 16.dp))
-                AboutRow(
-                    icon = R.drawable.github,
-                    title = stringResource(R.string.about_source),
-                    subtitle = "github.com/aizul27/Muzz",
-                    onClick = { uriHandler.openUri(SOURCE_URL) },
-                    trailing = { Icon(painterResource(R.drawable.navigate_next), null, tint = White70) },
+                    onClick = {},
+                    trailing = {},
                 )
             }
 

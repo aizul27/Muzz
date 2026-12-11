@@ -119,7 +119,23 @@ class OnlineSearchSuggestionViewModel
                         ?.firstOrNull()
                 }
 
+                is YouTubeUrlParser.ParsedUrl.Podcast -> {
+                    YouTube.podcast(parsedUrl.id).getOrNull()?.podcast
+                }
+
                 is YouTubeUrlParser.ParsedUrl.Playlist -> {
+                    // Acara podcast di YouTube Music = playlist PL..., coba sebagai podcast dulu
+                    val asPodcast =
+                        if (parsedUrl.id.startsWith("PL")) {
+                            YouTube
+                                .podcast("MPSP" + parsedUrl.id)
+                                .getOrNull()
+                                ?.takeIf { it.episodes.isNotEmpty() }
+                                ?.podcast
+                        } else {
+                            null
+                        }
+                    if (asPodcast != null) return asPodcast
                     // Fetch playlist details
                     YouTube
                         .playlist(parsedUrl.id)

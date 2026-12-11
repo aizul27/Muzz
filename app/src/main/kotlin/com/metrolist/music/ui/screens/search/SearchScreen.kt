@@ -158,6 +158,10 @@ fun SearchScreen(
                 navController.navigate("artist/${parsedUrl.id}")
             }
 
+            is YouTubeUrlParser.ParsedUrl.Podcast -> {
+                navController.navigate("online_podcast/${parsedUrl.id}")
+            }
+
             null -> {
                 navController.navigate(SearchRoutes.resultRoute(searchQuery))
             }

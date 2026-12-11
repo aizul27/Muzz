@@ -28,7 +28,15 @@ object YouTubeUrlParser {
         data class Artist(
             override val id: String,
         ) : ParsedUrl()
+
+        /** Browse id podcast, bentuk "MPSP<playlistId>". */
+        data class Podcast(
+            override val id: String,
+        ) : ParsedUrl()
     }
+
+    private val PODCAST_BROWSE_PATTERN =
+        Regex("""(?:https?://)?(?:www\.)?music\.youtube\.com/browse/(MPSP[a-zA-Z0-9_-]+)""")
 
     /**
      * Pattern for matching YouTube video URLs.
@@ -101,6 +109,10 @@ object YouTubeUrlParser {
                     return ParsedUrl.Video(videoId)
                 }
             }
+        }
+
+        PODCAST_BROWSE_PATTERN.find(trimmedUrl)?.groupValues?.getOrNull(1)?.let {
+            return ParsedUrl.Podcast(it)
         }
 
         // Check for playlist URLs (non-music.youtube.com)

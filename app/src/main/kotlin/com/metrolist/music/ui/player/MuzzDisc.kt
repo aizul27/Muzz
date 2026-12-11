@@ -15,6 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.draw.alpha
@@ -249,12 +251,32 @@ private fun RunningLyrics() {
 
     val menuState = com.metrolist.music.ui.component.LocalMenuState.current
     val providerName = entity?.takeIf { it.id == metadata?.id && it.provider != "Unknown" }?.provider
+    val plainScroll = rememberScrollState()
+    // lirik tanpa waktu (mis. dari YouTube Music): tampilkan sebagai teks biasa yang bisa digeser
+    val plainLines =
+        remember(raw) {
+            if (lines.isEmpty() && raw != null && raw != LyricsEntity.LYRICS_NOT_FOUND) {
+                raw.replace("\\n", "\n").lines().map { it.trim() }.filter { it.isNotEmpty() }
+            } else {
+                emptyList()
+            }
+        }
     Column(
         modifier = Modifier.fillMaxWidth().height(84.dp).padding(top = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        if (lines.isEmpty()) {
+        if (plainLines.isNotEmpty()) {
+            Text("Lirik tanpa waktu \u2022 geser untuk membaca", color = color.copy(alpha = 0.5f), fontSize = 11.sp)
+            Column(
+                modifier = Modifier.fillMaxWidth().height(50.dp).verticalScroll(plainScroll),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                plainLines.forEach { line ->
+                    Text(line, color = color.copy(alpha = 0.85f), fontSize = 14.sp, textAlign = TextAlign.Center)
+                }
+            }
+        } else if (lines.isEmpty()) {
             val message = when (raw) {
                 null -> "Mencari lirik..."
                 LyricsEntity.LYRICS_NOT_FOUND -> "Lirik tidak ditemukan"

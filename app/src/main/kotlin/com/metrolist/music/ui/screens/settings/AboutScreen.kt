@@ -241,25 +241,6 @@ fun AboutScreen(navController: NavController) {
 
             Spacer(Modifier.height(20.dp))
 
-            // 6. Lisensi dan atribusi
-            Column(Modifier.fillMaxWidth().aboutGlass(24.dp)) {
-                AboutRow(
-                    icon = R.drawable.info,
-                    title = stringResource(R.string.about_license),
-                    subtitle = stringResource(R.string.about_license_desc),
-                    onClick = {},
-                    trailing = {},
-                )
-                HorizontalDivider(color = Color.White.copy(alpha = 0.1f), modifier = Modifier.padding(horizontal = 16.dp))
-                AboutRow(
-                    icon = R.drawable.info,
-                    title = stringResource(R.string.about_based_on),
-                    subtitle = stringResource(R.string.about_based_on_desc),
-                    onClick = {},
-                    trailing = {},
-                )
-            }
-
             Spacer(Modifier.height(140.dp))
         }
 

@@ -13,6 +13,8 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -274,6 +276,39 @@ fun SettingsScreen(
     if (BuildConfig.UPDATER_AVAILABLE && latestVersionName != BuildConfig.VERSION_NAME) {
             Spacer(modifier = Modifier.height(16.dp))
             ReleaseNotesCard()
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        val showLegal = remember { androidx.compose.runtime.mutableStateOf(false) }
+        Text(
+            text = "Informasi hukum",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { showLegal.value = true }
+                    .padding(16.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        if (showLegal.value) {
+            AlertDialog(
+                onDismissRequest = { showLegal.value = false },
+                confirmButton = {
+                    TextButton(onClick = { showLegal.value = false }) { Text("Tutup") }
+                },
+                title = { Text("Informasi hukum") },
+                text = {
+                    Text(
+                        "Meloflow adalah perangkat lunak sumber terbuka berlisensi GPL-3.0. " +
+                            "Perangkat lunak ini diberikan tanpa jaminan apa pun, dan Anda boleh " +
+                            "membagikannya kembali sesuai ketentuan lisensi tersebut.\n\n" +
+                            "Berbasis Metrolist. Hak cipta pada kode Metrolist tetap milik " +
+                            "para pembuat dan kontributornya.",
+                    )
+                },
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))

@@ -81,6 +81,12 @@ fun SettingsScreen(
             title = stringResource(R.string.settings_section_ui),
             items = listOf(
                 Material3SettingsItem(
+                    icon = painterResource(R.drawable.music_note),
+                    title = { Text("Dynamic Island") },
+                    description = { Text("Pil musik melayang di atas aplikasi lain") },
+                    onClick = { navController.navigate("settings/island") }
+                ),
+                Material3SettingsItem(
                     icon = painterResource(R.drawable.palette),
                     title = { Text(stringResource(R.string.appearance)) },
                     onClick = { navController.navigate("settings/appearance") }

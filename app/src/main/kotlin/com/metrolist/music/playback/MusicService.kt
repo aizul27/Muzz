@@ -681,6 +681,7 @@ class MusicService :
 
         playerInitialized.value = true
         Timber.tag(TAG).d("Player successfully initialized")
+        com.metrolist.music.island.MeloflowIsland.attach(this)
 
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         setupAudioFocusRequest()
@@ -4285,6 +4286,7 @@ class MusicService :
         initialBufferRecoveryJob?.cancel()
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controllerFuture = null
+        com.metrolist.music.island.MeloflowIsland.detach()
         player.release()
         scope.cancel()
         super.onDestroy()

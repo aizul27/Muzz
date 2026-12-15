@@ -22,7 +22,10 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import kotlin.math.abs
 import com.metrolist.music.utils.safeDataStoreEdit
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -50,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -459,6 +463,10 @@ private class IslandHost(private val service: MusicService) {
     private var foreground = false
     private var previewing = false
     private var hasTrack = false
+    private var expanded by mutableStateOf(false)
+    private var appear by mutableStateOf(false)
+    private var removeJob: Job? = null
+    private val outsideTaps = ArrayDeque<Long>()
 
     private var view: View? = null
     private var owner: OverlayOwner? = null
@@ -569,10 +577,20 @@ private class IslandHost(private val service: MusicService) {
                     listened = p
                     if (p != null) {
                         playing = p.isPlaying
+                        refresh()
                         val l =
                             object : Player.Listener {
                                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                                     playing = isPlaying
+                                    if (isPlaying) {
+                                        refresh()
+                                    } else {
+                                        // jeda sebentar supaya pindah lagu (buffering) tidak membuat pil berkedip
+                                        scope.launch {
+                                            delay(1200)
+                                            refresh()
+                                        }
+                                    }
                                 }
                             }
                         listener = l
@@ -621,11 +639,26 @@ private class IslandHost(private val service: MusicService) {
     }
 
     private fun refresh() {
-        val should = cfg.enabled && hasTrack && canDrawOverlay(ctx) && !isLandscape() && (cfg.always || previewing || !foreground)
+        val should =
+            cfg.enabled && hasTrack && canDrawOverlay(ctx) && !isLandscape() &&
+                (previewing || (playing && (cfg.always || !foreground)))
         if (should) {
+            removeJob?.cancel()
+            removeJob = null
             if (view == null) addView() else updateLayout()
-        } else {
-            removeView()
+            appear = true
+        } else if (view != null) {
+            // keluar dengan animasi, baru jendelanya dilepas
+            appear = false
+            expanded = false
+            if (removeJob == null) {
+                removeJob =
+                    scope.launch {
+                        delay(550)
+                        removeJob = null
+                        removeView()
+                    }
+            }
         }
     }
 
@@ -653,6 +686,7 @@ private class IslandHost(private val service: MusicService) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
@@ -683,11 +717,34 @@ private class IslandHost(private val service: MusicService) {
             cv.setViewTreeSavedStateRegistryOwner(o)
             cv.setViewTreeViewModelStoreOwner(o)
             cv.setContent { IslandContent() }
+            val root =
+                object : android.widget.FrameLayout(ctx) {
+                    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+                        if (ev.actionMasked == android.view.MotionEvent.ACTION_OUTSIDE) onOutsideTouch()
+                        return super.dispatchTouchEvent(ev)
+                    }
+                }
+            root.addView(cv)
             val p = newParams()
-            wm.addView(cv, p)
+            wm.addView(root, p)
             owner = o
-            view = cv
+            view = root
             params = p
+        }
+    }
+
+    /** Ketuk 3x di luar pil (dalam 1,3 detik) = pil yang terbuka mengecil lagi. */
+    private fun onOutsideTouch() {
+        if (!expanded) {
+            outsideTaps.clear()
+            return
+        }
+        val now = android.os.SystemClock.uptimeMillis()
+        outsideTaps.addLast(now)
+        while (outsideTaps.size > 3) outsideTaps.removeFirst()
+        if (outsideTaps.size == 3 && now - outsideTaps.first() <= 1300) {
+            outsideTaps.clear()
+            expanded = false
         }
     }
 
@@ -701,7 +758,6 @@ private class IslandHost(private val service: MusicService) {
 
     @Composable
     private fun IslandContent() {
-        var expanded by remember { mutableStateOf(false) }
         var pos by remember { mutableStateOf(0L) }
         LaunchedEffect(expanded) {
             if (expanded) {
@@ -718,6 +774,29 @@ private class IslandHost(private val service: MusicService) {
         val idx = if (lyricLines.isEmpty()) -1 else LyricsUtils.findCurrentLineIndex(lyricLines, pos)
         val line = lyricLines.getOrNull(idx)?.text?.ifBlank { "♪" } ?: ""
         val next = lyricLines.getOrNull(idx + 1)?.text.orEmpty()
+        // animasi muncul (kenyal) dan hilang (mengecil ke atas)
+        var entered by remember { mutableStateOf(false) }
+        LaunchedEffect(appear) { entered = appear }
+        val k by animateFloatAsState(
+            targetValue = if (entered) 1f else 0f,
+            animationSpec =
+                if (entered) {
+                    spring(dampingRatio = 0.5f, stiffness = 260f)
+                } else {
+                    tween(380, easing = FastOutSlowInEasing)
+                },
+            label = "islandAppear",
+        )
+        val alpha = (k * 1.6f).coerceIn(0f, 1f)
+        Box(
+            Modifier.graphicsLayer {
+                scaleX = 0.25f + 0.75f * k
+                scaleY = 0.1f + 0.9f * k
+                this.alpha = alpha
+                translationY = -(1f - k) * 36f * density
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+            },
+        ) {
         IslandView(
             cfg = cfg,
             title = title,
@@ -740,5 +819,6 @@ private class IslandHost(private val service: MusicService) {
             onPlayPause = { service.player.let { if (it.isPlaying) it.pause() else it.play() } },
             onNext = { service.player.seekToNext() },
         )
+        }
     }
 }

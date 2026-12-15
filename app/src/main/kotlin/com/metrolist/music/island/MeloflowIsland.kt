@@ -405,6 +405,9 @@ private fun IslandBars(
 object MeloflowIsland {
     private var host: IslandHost? = null
 
+    /** Dinyalakan layar pengaturan Dynamic Island supaya pil asli terlihat saat diatur. */
+    val previewing = kotlinx.coroutines.flow.MutableStateFlow(false)
+
     fun attach(service: MusicService) {
         if (host != null) return
         host = IslandHost(service).also { it.start() }
@@ -440,60 +443,6 @@ private class OverlayOwner :
     }
 }
 
-private class DragLayout(
-    context: Context,
-    private val onBegin: () -> Unit,
-    private val onMove: (Float, Float) -> Unit,
-    private val onEnd: () -> Unit,
-) : FrameLayout(context) {
-    private var downX = 0f
-    private var downY = 0f
-    private var downTime = 0L
-    private var dragging = false
-    private val slop = ViewConfiguration.get(context).scaledTouchSlop
-    private val longPress =
-        Runnable {
-            dragging = true
-            onBegin()
-            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            cancelChild()
-        }
-
-    private fun cancelChild() {
-        val c = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
-        super.dispatchTouchEvent(c)
-        c.recycle()
-    }
-
-    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
-        when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                downX = e.rawX
-                downY = e.rawY
-                downTime = e.downTime
-                dragging = false
-                postDelayed(longPress, 450)
-            }
-            MotionEvent.ACTION_MOVE -> {
-                if (dragging) {
-                    onMove(e.rawX - downX, e.rawY - downY)
-                    return true
-                }
-                if (abs(e.rawX - downX) > slop || abs(e.rawY - downY) > slop) removeCallbacks(longPress)
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                removeCallbacks(longPress)
-                if (dragging) {
-                    dragging = false
-                    onEnd()
-                    return true
-                }
-            }
-        }
-        return super.dispatchTouchEvent(e)
-    }
-}
-
 private class IslandHost(private val service: MusicService) {
     private val ctx: Context = service
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
@@ -508,6 +457,7 @@ private class IslandHost(private val service: MusicService) {
     private var lyricLines by mutableStateOf<List<LyricsEntry>>(emptyList())
     private var coverColor by mutableStateOf(Color(0xFFFFA726))
     private var foreground = false
+    private var previewing = false
     private var hasTrack = false
 
     private var view: View? = null
@@ -517,7 +467,6 @@ private class IslandHost(private val service: MusicService) {
     private var listener: Player.Listener? = null
     private var listened: Player? = null
 
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun start() {
         // pengaturan
         scope.launch {
@@ -571,20 +520,46 @@ private class IslandHost(private val service: MusicService) {
                 }
             }
         }
+        scope.launch {
+            MeloflowIsland.previewing.collectLatest {
+                previewing = it
+                refresh()
+            }
+        }
         // lirik lagu yang sedang diputar
         scope.launch {
-            service.currentMediaMetadata
-                .flatMapLatest { md ->
-                    if (md == null) flowOf(null) else service.database.lyrics(md.id)
-                }.collectLatest { ent ->
-                    val raw = ent?.lyrics
-                    lyricLines =
-                        if (raw == null || raw == LyricsEntity.LYRICS_NOT_FOUND) {
-                            emptyList()
-                        } else {
-                            runCatching { LyricsUtils.parseLyrics(raw) }.getOrDefault(emptyList())
-                        }
+            service.currentMediaMetadata.collectLatest { md ->
+                if (md == null) {
+                    lyricLines = emptyList()
+                    return@collectLatest
                 }
+                service.database.lyrics(md.id).collectLatest { ent ->
+                    if (ent == null) {
+                        lyricLines = emptyList()
+                        // Lirik hanya diambil oleh layar pemutar saat aplikasi terbuka.
+                        // Di latar belakang, pil mengambilnya sendiri.
+                        if (cfg.enabled && !foreground) {
+                            delay(500)
+                            withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val r = service.lyricsHelper.getLyrics(md)
+                                    service.database.query {
+                                        upsert(LyricsEntity(md.id, r.lyrics, r.provider))
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        val raw = ent.lyrics
+                        lyricLines =
+                            if (raw == LyricsEntity.LYRICS_NOT_FOUND) {
+                                emptyList()
+                            } else {
+                                runCatching { LyricsUtils.parseLyrics(raw) }.getOrDefault(emptyList())
+                            }
+                    }
+                }
+            }
         }
         // status putar (pemutar bisa diganti oleh service)
         playerJob =
@@ -646,7 +621,7 @@ private class IslandHost(private val service: MusicService) {
     }
 
     private fun refresh() {
-        val should = cfg.enabled && hasTrack && canDrawOverlay(ctx) && !isLandscape() && (cfg.always || !foreground)
+        val should = cfg.enabled && hasTrack && canDrawOverlay(ctx) && !isLandscape() && (cfg.always || previewing || !foreground)
         if (should) {
             if (view == null) addView() else updateLayout()
         } else {
@@ -700,36 +675,6 @@ private class IslandHost(private val service: MusicService) {
         runCatching { wm.updateViewLayout(v, p) }
     }
 
-    // geser dengan tekan lama
-    private var dragStartX = 0
-    private var dragStartY = 0
-
-    private fun onDragBegin() {
-        dragStartX = params?.x ?: 0
-        dragStartY = params?.y ?: 0
-    }
-
-    private fun onDragMove(dx: Float, dy: Float) {
-        val v = view ?: return
-        val p = params ?: return
-        p.x = dragStartX + dx.toInt()
-        p.y = (dragStartY + dy.toInt()).coerceAtLeast(0)
-        runCatching { wm.updateViewLayout(v, p) }
-    }
-
-    private fun onDragEnd() {
-        val p = params ?: return
-        val (w, h) = screenSize()
-        val cx = (0.5f + p.x.toFloat() / w).coerceIn(0.02f, 0.98f)
-        val cy = (p.y.toFloat() / h).coerceIn(0f, 0.95f)
-        scope.launch {
-            ctx.safeDataStoreEdit {
-                it[IslandPortXKey] = cx
-                it[IslandPortYKey] = cy
-            }
-        }
-    }
-
     private fun addView() {
         runCatching {
             val o = OverlayOwner()
@@ -738,15 +683,10 @@ private class IslandHost(private val service: MusicService) {
             cv.setViewTreeSavedStateRegistryOwner(o)
             cv.setViewTreeViewModelStoreOwner(o)
             cv.setContent { IslandContent() }
-            val box = DragLayout(ctx, ::onDragBegin, ::onDragMove, ::onDragEnd)
-            box.setViewTreeLifecycleOwner(o)
-            box.setViewTreeSavedStateRegistryOwner(o)
-            box.setViewTreeViewModelStoreOwner(o)
-            box.addView(cv)
             val p = newParams()
-            wm.addView(box, p)
+            wm.addView(cv, p)
             owner = o
-            view = box
+            view = cv
             params = p
         }
     }

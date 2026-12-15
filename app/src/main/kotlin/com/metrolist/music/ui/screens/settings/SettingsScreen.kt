@@ -41,6 +41,31 @@ import com.metrolist.music.ui.component.ReleaseNotesCard
 import com.metrolist.music.ui.utils.backToMain
 import com.metrolist.music.utils.Updater
 import androidx.compose.runtime.remember
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import com.metrolist.music.ui.component.muzzGlassSurface
+import com.metrolist.music.ui.component.muzzPressScale
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,9 +87,63 @@ fun SettingsScreen(
         }
     }
 
+    // Animasi kaca: kilau & miring mengikuti geseran ke samping (-1..1)
+    val sheen = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val getSheen: () -> Float = { sheen.value }
+
+    val openDefaultLinks: () -> Unit = {
+        try {
+            val intent = Intent(
+                Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS,
+                "package:${context.packageName}".toUri()
+            )
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            Toast.makeText(context, R.string.open_app_settings_error, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    val sUi = stringResource(R.string.settings_section_ui)
+    val sPlayer = stringResource(R.string.settings_section_player_content)
+    val sPrivacy = stringResource(R.string.settings_section_privacy)
+    val sStorage = stringResource(R.string.settings_section_storage)
+    val sSystem = stringResource(R.string.settings_section_system)
+    val tAppearance = stringResource(R.string.appearance)
+    val tPlayer = stringResource(R.string.player_and_audio)
+    val tStream = stringResource(R.string.stream_sources)
+    val tContent = stringResource(R.string.content)
+    val tAi = stringResource(R.string.ai_lyrics_translation)
+    val tAuto = stringResource(R.string.android_auto)
+    val tPrivacy = stringResource(R.string.privacy)
+    val tStorage = stringResource(R.string.storage)
+    val tBackup = stringResource(R.string.backup_restore)
+    val tLinks = stringResource(R.string.default_links)
+    val tUpdater = stringResource(R.string.updater)
+    val tChangelog = stringResource(R.string.changelog)
+    val tAbout = stringResource(R.string.about)
+    val tNewVersion = stringResource(R.string.new_version_available)
+    val showChangelog = com.metrolist.music.LocalChangelogState.current
+
     Column(
         Modifier
             .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    var acc = 0f
+                    do {
+                        val ev = awaitPointerEvent(PointerEventPass.Initial)
+                        acc += ev.changes.sumOf { it.positionChange().x.toDouble() }.toFloat()
+                        val v = (acc / (size.width * 0.5f)).coerceIn(-1f, 1f)
+                        scope.launch { sheen.snapTo(v) }
+                    } while (ev.changes.any { it.pressed })
+                    scope.launch {
+                        sheen.animateTo(0f, spring(dampingRatio = 0.45f, stiffness = 90f))
+                    }
+                }
+            }
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
     ) {
@@ -76,215 +155,74 @@ fun SettingsScreen(
             )
         )
 
-        // User Interface Section
-        Material3SettingsGroup(
-            title = stringResource(R.string.settings_section_ui),
-            items = listOf(
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.music_note),
-                    title = { Text("Dynamic Island") },
-                    description = { Text("Pil musik melayang di atas aplikasi lain") },
-                    onClick = { navController.navigate("settings/island") }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.palette),
-                    title = { Text(stringResource(R.string.appearance)) },
-                    onClick = { navController.navigate("settings/appearance") }
-                )
-            )
+        GlassSection(
+            sUi,
+            listOf(
+                GlassItem(R.drawable.music_note, "Dynamic Island", "Pil musik melayang di atas aplikasi lain") {
+                    navController.navigate("settings/island")
+                },
+                GlassItem(R.drawable.palette, tAppearance) { navController.navigate("settings/appearance") },
+            ),
+            getSheen,
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Player & Content Section (moved up and combined with content)
-        Material3SettingsGroup(
-            title = stringResource(R.string.settings_section_player_content),
-            items = listOf(
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.play),
-                    title = { Text(stringResource(R.string.player_and_audio)) },
-                    onClick = { navController.navigate("settings/player") }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.radio),
-                    title = { Text(stringResource(R.string.stream_sources)) },
-                    onClick = { navController.navigate("settings/stream_sources") }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.language),
-                    title = { Text(stringResource(R.string.content)) },
-                    onClick = { navController.navigate("settings/content") }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.translate),
-                    title = { Text(stringResource(R.string.ai_lyrics_translation)) },
-                    onClick = { navController.navigate("settings/ai") }
-                )
-            )
+        GlassSection(
+            sPlayer,
+            listOf(
+                GlassItem(R.drawable.play, tPlayer) { navController.navigate("settings/player") },
+                GlassItem(R.drawable.radio, tStream) { navController.navigate("settings/stream_sources") },
+                GlassItem(R.drawable.language, tContent) { navController.navigate("settings/content") },
+                GlassItem(R.drawable.translate, tAi) { navController.navigate("settings/ai") },
+            ),
+            getSheen,
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Android Auto Section — only shown if Android Auto is installed
         if (hasAndroidAuto) {
-            Material3SettingsGroup(
-                title = "Android Auto",
-                items = listOf(
-                    Material3SettingsItem(
-                        icon = painterResource(R.drawable.ic_android_auto),
-                        title = { Text(stringResource(R.string.android_auto)) },
-                        onClick = { navController.navigate("settings/android_auto") }
-                    )
-                )
+            GlassSection(
+                "Android Auto",
+                listOf(GlassItem(R.drawable.ic_android_auto, tAuto) { navController.navigate("settings/android_auto") }),
+                getSheen,
             )
-
-            Spacer(modifier = Modifier.height(16.dp))
         }
-        
-        // Privacy & Security Section
-        Material3SettingsGroup(
-            title = stringResource(R.string.settings_section_privacy),
-            items = listOf(
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.security),
-                    title = { Text(stringResource(R.string.privacy)) },
-                    onClick = { navController.navigate("settings/privacy") }
-                )
-            )
+
+        GlassSection(
+            sPrivacy,
+            listOf(GlassItem(R.drawable.security, tPrivacy) { navController.navigate("settings/privacy") }),
+            getSheen,
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Storage & Data Section
-        Material3SettingsGroup(
-            title = stringResource(R.string.settings_section_storage),
-            items = listOf(
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.storage),
-                    title = { Text(stringResource(R.string.storage)) },
-                    onClick = { navController.navigate("settings/storage") }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.restore),
-                    title = { Text(stringResource(R.string.backup_restore)) },
-                    onClick = { navController.navigate("settings/backup_restore") }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.playlist_add),
-                    title = { Text("Impor playlist") },
-                    onClick = { navController.navigate("settings/import_playlist") }
-                )
-            )
+        GlassSection(
+            sStorage,
+            listOf(
+                GlassItem(R.drawable.storage, tStorage) { navController.navigate("settings/storage") },
+                GlassItem(R.drawable.restore, tBackup) { navController.navigate("settings/backup_restore") },
+                GlassItem(R.drawable.playlist_add, "Impor playlist") { navController.navigate("settings/import_playlist") },
+            ),
+            getSheen,
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // System & About Section
-        Material3SettingsGroup(
-            title = stringResource(R.string.settings_section_system),
-            items = buildList {
-                if (isAndroid12OrLater) {
-                    add(
-                        Material3SettingsItem(
-                            icon = painterResource(R.drawable.link),
-                            title = { Text(stringResource(R.string.default_links)) },
-                            onClick = {
-                                try {
-                                    val intent = Intent(
-                                        Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS,
-                                        "package:${context.packageName}".toUri()
-                                    )
-                                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                    context.startActivity(intent)
-                                } catch (e: Exception) {
-                                    when (e) {
-                                        is ActivityNotFoundException -> {
-                                            Toast.makeText(
-                                                context,
-                                                R.string.open_app_settings_error,
-                                                Toast.LENGTH_LONG
-                                            ).show()
-                                        }
-
-                                        is SecurityException -> {
-                                            Toast.makeText(
-                                                context,
-                                                R.string.open_app_settings_error,
-                                                Toast.LENGTH_LONG
-                                            ).show()
-                                        }
-
-                                        else -> {
-                                            Toast.makeText(
-                                                context,
-                                                R.string.open_app_settings_error,
-                                                Toast.LENGTH_LONG
-                                            ).show()
-                                        }
-                                    }
-                                }
-                            }
-                        )
-                    )
-                }
-                if (BuildConfig.UPDATER_AVAILABLE) {
-                    add(
-                        Material3SettingsItem(
-                            icon = painterResource(R.drawable.update),
-                            title = { Text(stringResource(R.string.updater)) },
-                            onClick = { navController.navigate("settings/updater") }
-                        )
-                    )
-                }
-                val showChangelog = com.metrolist.music.LocalChangelogState.current
-                add(
-                    Material3SettingsItem(
-                        icon = painterResource(R.drawable.newspaper),
-                        title = { Text(stringResource(R.string.changelog)) },
-                        onClick = { showChangelog.value = true }
-                    )
-                )
-                add(
-                    Material3SettingsItem(
-                        icon = painterResource(R.drawable.info),
-                        title = { Text(stringResource(R.string.about)) },
-                        onClick = { navController.navigate("settings/about") }
-                    )
-                )
-                if (BuildConfig.UPDATER_AVAILABLE && latestVersionName != BuildConfig.VERSION_NAME) {
-                    val releaseInfo = Updater.getCachedLatestRelease()
-                    val downloadUrl = releaseInfo?.let { Updater.getDownloadUrlForCurrentVariant(it) }
-
-                    if (downloadUrl != null) {
-                        add(
-                            Material3SettingsItem(
-                                icon = painterResource(R.drawable.update),
-                                title = { 
-                                    Text(
-                                        text = stringResource(R.string.new_version_available),
-                                    )
-                                },
-                                description = {
-                                    Text(
-                                        text = latestVersionName,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                },
-                                showBadge = true,
-                                onClick = { uriHandler.openUri(downloadUrl) }
-                            )
-                        )
-                    }
+        val systemItems = buildList {
+            if (isAndroid12OrLater) add(GlassItem(R.drawable.link, tLinks, onClick = openDefaultLinks))
+            if (BuildConfig.UPDATER_AVAILABLE) {
+                add(GlassItem(R.drawable.update, tUpdater) { navController.navigate("settings/updater") })
+            }
+            add(GlassItem(R.drawable.newspaper, tChangelog) { showChangelog.value = true })
+            if (BuildConfig.UPDATER_AVAILABLE && latestVersionName != BuildConfig.VERSION_NAME) {
+                val releaseInfo = Updater.getCachedLatestRelease()
+                val downloadUrl = releaseInfo?.let { Updater.getDownloadUrlForCurrentVariant(it) }
+                if (downloadUrl != null) {
+                    add(GlassItem(R.drawable.update, tNewVersion, latestVersionName) { uriHandler.openUri(downloadUrl) })
                 }
             }
-        )
-    if (BuildConfig.UPDATER_AVAILABLE && latestVersionName != BuildConfig.VERSION_NAME) {
-            Spacer(modifier = Modifier.height(16.dp))
+        }
+        GlassSection(sSystem, systemItems, getSheen)
+
+        if (BuildConfig.UPDATER_AVAILABLE && latestVersionName != BuildConfig.VERSION_NAME) {
             ReleaseNotesCard()
+            Spacer(modifier = Modifier.height(16.dp))
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         val showLegal = remember { androidx.compose.runtime.mutableStateOf(false) }
         Text(
@@ -295,7 +233,7 @@ fun SettingsScreen(
                 Modifier
                     .fillMaxWidth()
                     .clickable { showLegal.value = true }
-                    .padding(16.dp),
+                    .padding(12.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
         if (showLegal.value) {
@@ -317,7 +255,27 @@ fun SettingsScreen(
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        // "Tentang Meloflow": di tengah bawah
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val pillShape = RoundedCornerShape(50)
+            Row(
+                modifier =
+                    Modifier
+                        .graphicsLayer { rotationY = getSheen() * 6f; cameraDistance = 16f * density }
+                        .muzzPressScale()
+                        .muzzGlassSurface(pillShape, MaterialTheme.colorScheme.primaryContainer, tintAlpha = 0.5f, elevation = 8.dp)
+                        .sheenBand(getSheen)
+                        .clickable { navController.navigate("settings/about") }
+                        .padding(horizontal = 24.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(painterResource(R.drawable.info), contentDescription = null, modifier = Modifier.size(22.dp))
+                Text("Tentang Meloflow", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
     }
 
     TopAppBar(
@@ -334,4 +292,120 @@ fun SettingsScreen(
             }
         }
     )
+}
+
+private class GlassItem(
+    val icon: Int,
+    val title: String,
+    val desc: String? = null,
+    val onClick: () -> Unit,
+)
+
+/** Pita kilau kaca yang bergeser mengikuti [sheen] (-1..1). */
+private fun Modifier.sheenBand(sheen: () -> Float): Modifier =
+    drawWithContent {
+        drawContent()
+        val s = sheen()
+        val a = (kotlin.math.abs(s) * 1.6f).coerceIn(0f, 1f) * 0.38f
+        if (a > 0.01f) {
+            val cx = size.width * (0.5f + s * 0.9f)
+            val bw = size.width * 0.28f
+            drawRect(
+                Brush.linearGradient(
+                    colors =
+                        listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = a),
+                            Color.Transparent,
+                        ),
+                    start = Offset(cx - bw, 0f),
+                    end = Offset(cx + bw, size.height * 0.45f),
+                ),
+            )
+        }
+    }
+
+@Composable
+private fun GlassSection(
+    title: String,
+    items: List<GlassItem>,
+    sheen: () -> Float,
+) {
+    if (items.isEmpty()) return
+    Text(
+        title,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        items.chunked(2).forEach { row ->
+            if (row.size == 1) {
+                GlassTile(row[0], sheen, Modifier.fillMaxWidth())
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    GlassTile(row[0], sheen, Modifier.weight(1f))
+                    GlassTile(row[1], sheen, Modifier.weight(1f))
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(20.dp))
+}
+
+@Composable
+private fun GlassTile(
+    item: GlassItem,
+    sheen: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(26.dp)
+    Column(
+        modifier =
+            modifier
+                .height(124.dp)
+                .graphicsLayer { rotationY = sheen() * 6f; cameraDistance = 16f * density }
+                .muzzPressScale()
+                .muzzGlassSurface(shape, scheme.primaryContainer, tintAlpha = 0.5f, elevation = 8.dp)
+                .sheenBand(sheen)
+                .clickable(onClick = item.onClick)
+                .padding(16.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .size(48.dp)
+                    .muzzGlassSurface(RoundedCornerShape(16.dp), Color.White, tintAlpha = 0.22f, elevation = 0.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(item.icon),
+                contentDescription = null,
+                tint = scheme.onPrimaryContainer,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+        Column {
+            Text(
+                item.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = scheme.onSurface,
+            )
+            if (item.desc != null) {
+                Text(
+                    item.desc,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = scheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
 }

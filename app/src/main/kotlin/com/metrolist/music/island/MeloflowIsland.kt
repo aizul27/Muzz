@@ -724,6 +724,10 @@ private class IslandHost(private val service: MusicService) {
                         return super.dispatchTouchEvent(ev)
                     }
                 }
+            // Compose mencari pemilik lifecycle di view paling atas jendela, jadi pasang di pembungkus juga
+            root.setViewTreeLifecycleOwner(o)
+            root.setViewTreeSavedStateRegistryOwner(o)
+            root.setViewTreeViewModelStoreOwner(o)
             root.addView(cv)
             val p = newParams()
             wm.addView(root, p)

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -74,6 +74,7 @@ import com.metrolist.music.island.IslandPortYKey
 import com.metrolist.music.island.IslandStyle
 import com.metrolist.music.island.IslandStyleKey
 import com.metrolist.music.island.IslandView
+import com.metrolist.music.island.MeloflowIsland
 import com.metrolist.music.island.IslandWidthKey
 import com.metrolist.music.island.canDrawOverlay
 import com.metrolist.music.island.overlayPermissionIntent
@@ -98,6 +99,13 @@ fun IslandSettings(navController: NavController) {
     val (always, onAlways) = rememberPreference(IslandAlwaysKey, defaultValue = false)
     val style = IslandStyle.from(styleName)
 
+    DisposableEffect(Unit) {
+        MeloflowIsland.previewing.value = true
+        onDispose { MeloflowIsland.previewing.value = false }
+    }
+    var posX by remember { mutableFloatStateOf(portX) }
+    var posY by remember { mutableFloatStateOf(portY) }
+
     var granted by remember { mutableStateOf(canDrawOverlay(context)) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -119,8 +127,8 @@ fun IslandSettings(navController: NavController) {
             enabled = enabled,
             style = style,
             accent = accent,
-            portX = portX,
-            portY = portY,
+            portX = posX,
+            portY = posY,
             expW = liveEW,
             expH = liveEH,
             radius = liveR,
@@ -139,24 +147,67 @@ fun IslandSettings(navController: NavController) {
         Spacer(Modifier.height(16.dp))
 
         Text(
-            "Geser pil di pratinjau untuk mengatur posisinya. Di layar sebenarnya, tekan lama pil lalu geser.",
+            if (enabled && granted) {
+                "Pil asli tampil di atas layar ini. Atur posisinya dengan tombol di bawah."
+            } else {
+                "Nyalakan Dynamic Island dan berikan izin, supaya pil asli terlihat saat posisinya diatur."
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(12.dp))
-        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            PositionPreview(
-                label = "Posisi (potret)",
-                modifier = Modifier.fillMaxWidth(0.5f),
-                aspect = 9f / 16f,
-                cfg = previewCfg,
-                cx = portX,
-                cy = portY,
-                onChange = { x, y ->
-                    onPortX(x)
-                    onPortY(y)
-                },
-            )
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                PositionPreview(
+                    label = "Posisi",
+                    modifier = Modifier.fillMaxWidth(0.8f),
+                    aspect = 9f / 16f,
+                    cfg = previewCfg,
+                    cx = posX,
+                    cy = posY,
+                )
+            }
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                val stepX = 0.01f
+                val stepY = 0.004f
+                fun moveX(d: Float) {
+                    posX = (posX + d).coerceIn(0.1f, 0.9f)
+                    onPortX(posX)
+                }
+                fun moveY(d: Float) {
+                    posY = (posY + d).coerceIn(0f, 0.5f)
+                    onPortY(posY)
+                }
+                RepeatKey("▲") { moveY(-stepY) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RepeatKey("◀") { moveX(-stepX) }
+                    Box(
+                        Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                            .clickable {
+                                posX = 0.5f
+                                posY = 0.006f
+                                onPortX(posX)
+                                onPortY(posY)
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("●") }
+                    RepeatKey("▶") { moveX(stepX) }
+                }
+                RepeatKey("▼") { moveY(stepY) }
+                Text(
+                    "Tahan tombol untuk bergerak terus. Titik tengah: kembalikan posisi.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
         }
         Spacer(Modifier.height(12.dp))
         Text("Saat diketuk (dengan lirik)", style = MaterialTheme.typography.labelMedium)
@@ -354,11 +405,10 @@ private fun PositionPreview(
     cfg: IslandConfig,
     cx: Float,
     cy: Float,
-    onChange: (Float, Float) -> Unit,
 ) {
     var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-    var fx by remember(cx) { mutableFloatStateOf(cx) }
-    var fy by remember(cy) { mutableFloatStateOf(cy) }
+    val fx = cx
+    val fy = cy
     val density = androidx.compose.ui.platform.LocalDensity.current
     val scale = 0.42f
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -368,26 +418,7 @@ private fun PositionPreview(
                 .androidx_aspect(aspect)
                 .clip(RoundedCornerShape(18.dp))
                 .background(Brush.verticalGradient(listOf(Color(0xFF1F2A44), Color(0xFF0B0F1A))))
-                .onSizeChanged { size = it }
-                .pointerInput(Unit) {
-                    detectDragGestures(
-                        onDragEnd = { onChange(fx, fy) },
-                    ) { change, _ ->
-                        change.consume()
-                        if (size.width > 0 && size.height > 0) {
-                            fx = (change.position.x / size.width).coerceIn(0.05f, 0.95f)
-                            fy = (change.position.y / size.height).coerceIn(0f, 0.9f)
-                        }
-                    }
-                }.pointerInput(Unit) {
-                    detectTapGestures { pos ->
-                        if (size.width > 0 && size.height > 0) {
-                            fx = (pos.x / size.width).coerceIn(0.05f, 0.95f)
-                            fy = (pos.y / size.height).coerceIn(0f, 0.9f)
-                            onChange(fx, fy)
-                        }
-                    }
-                },
+                .onSizeChanged { size = it },
         ) {
             val w0 = with(density) { cfg.width.dp.toPx() }
             val h0 = with(density) { 38.dp.toPx() }
@@ -424,3 +455,39 @@ private fun PositionPreview(
 }
 
 private fun Modifier.androidx_aspect(r: Float): Modifier = this.aspectRatio(r)
+
+@Composable
+private fun RepeatKey(
+    label: String,
+    onStep: () -> Unit,
+) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val step by androidx.compose.runtime.rememberUpdatedState(onStep)
+    Box(
+        Modifier
+            .padding(4.dp)
+            .size(52.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        step()
+                        val job =
+                            scope.launch {
+                                kotlinx.coroutines.delay(400)
+                                while (true) {
+                                    step()
+                                    kotlinx.coroutines.delay(70)
+                                }
+                            }
+                        tryAwaitRelease()
+                        job.cancel()
+                    },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = MaterialTheme.typography.titleMedium)
+    }
+}

@@ -4,15 +4,24 @@
  */
 package com.metrolist.music.island
 
+import android.content.ComponentCallbacks
 import android.content.Context
+import android.content.res.Configuration
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.os.SystemClock
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
+import kotlin.math.abs
+import com.metrolist.music.utils.safeDataStoreEdit
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
@@ -92,6 +101,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import com.metrolist.music.db.entities.LyricsEntity
+import com.metrolist.music.lyrics.LyricsEntry
+import com.metrolist.music.lyrics.LyricsUtils
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -102,8 +116,12 @@ import kotlinx.coroutines.withContext
 val IslandEnabledKey = booleanPreferencesKey("meloflowIslandEnabled")
 val IslandStyleKey = stringPreferencesKey("meloflowIslandStyle")
 val IslandAccentKey = intPreferencesKey("meloflowIslandAccent")
-val IslandOffsetXKey = floatPreferencesKey("meloflowIslandOffsetX")
-val IslandOffsetYKey = floatPreferencesKey("meloflowIslandOffsetY")
+/** Posisi pil sebagai pecahan layar: X = titik tengah (0..1), Y = tepi atas (0..1). Terpisah untuk potret dan landscape. */
+val IslandPortXKey = floatPreferencesKey("meloflowIslandPortX")
+val IslandPortYKey = floatPreferencesKey("meloflowIslandPortY")
+val IslandExpWKey = floatPreferencesKey("meloflowIslandExpW")
+val IslandExpHKey = floatPreferencesKey("meloflowIslandExpH")
+val IslandRadiusKey = floatPreferencesKey("meloflowIslandRadius")
 val IslandWidthKey = floatPreferencesKey("meloflowIslandWidth")
 val IslandAlwaysKey = booleanPreferencesKey("meloflowIslandAlways")
 
@@ -139,8 +157,11 @@ data class IslandConfig(
     val enabled: Boolean = false,
     val style: IslandStyle = IslandStyle.BLACK,
     val accent: Int = 0xFFFFA726.toInt(),
-    val offsetX: Float = 0f,
-    val offsetY: Float = 6f,
+    val portX: Float = 0.5f,
+    val portY: Float = 0.006f,
+    val expW: Float = 280f,
+    val expH: Float = 150f,
+    val radius: Float = 22f,
     val width: Float = 170f,
     val always: Boolean = false,
 )
@@ -173,13 +194,19 @@ fun IslandView(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
+    lyricLine: String = "",
+    nextLine: String = "",
+    interactive: Boolean = true,
 ) {
     val style = cfg.style
     val content = contentColorFor(style)
     val accent = if (cfg.accent == ISLAND_ACCENT_COVER) coverColor else Color(cfg.accent)
-    val w by animateDpAsState(if (expanded) (cfg.width + 90f).dp else cfg.width.dp, label = "islandW")
-    val h by animateDpAsState(if (expanded) 96.dp else 38.dp, label = "islandH")
-    val radius by animateDpAsState(if (expanded) 34.dp else 22.dp, label = "islandR")
+    val w by animateDpAsState(if (expanded) cfg.expW.dp else cfg.width.dp, label = "islandW")
+    val h by animateDpAsState(if (expanded) cfg.expH.dp else 38.dp, label = "islandH")
+    val radius by animateDpAsState(
+        if (expanded) cfg.radius.coerceAtMost(cfg.expH / 2f).dp else cfg.radius.coerceAtMost(19f).dp,
+        label = "islandR",
+    )
     val shape = RoundedCornerShape(radius)
 
     val fill: Brush =
@@ -211,7 +238,7 @@ fun IslandView(
                 .height(h)
                 .clip(shape)
                 .background(fill)
-                .clickable(enabled = !expanded) { onTap() },
+                .then(if (interactive && !expanded) Modifier.clickable { onTap() } else Modifier),
     ) {
         // garis tepi
         Canvas(Modifier.fillMaxSize()) {
@@ -233,7 +260,7 @@ fun IslandView(
             ) {
                 IslandArt(artUrl, 28.dp, onOpenApp = null)
                 Spacer(Modifier.weight(1f))
-                IslandBars(playing, accent, Modifier.padding(end = 8.dp))
+                IslandBars(playing, accent, Modifier.padding(end = 8.dp), animate = interactive)
             }
         } else {
             Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
@@ -255,9 +282,33 @@ fun IslandView(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    IslandBars(playing, accent, Modifier)
+                    IslandBars(playing, accent, Modifier, animate = interactive)
                 }
                 Spacer(Modifier.weight(1f))
+                if (lyricLine.isNotBlank()) {
+                    Text(
+                        lyricLine,
+                        color = content,
+                        fontSize = 15.sp,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (cfg.expH >= 170f && nextLine.isNotBlank()) {
+                        Text(
+                            nextLine,
+                            color = content.copy(alpha = 0.5f),
+                            fontSize = 12.sp,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                }
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
@@ -309,23 +360,33 @@ private fun IslandArt(url: String?, size: androidx.compose.ui.unit.Dp, onOpenApp
 }
 
 @Composable
-private fun IslandBars(playing: Boolean, color: Color, modifier: Modifier) {
-    val t = rememberInfiniteTransition(label = "islandBars")
+private fun IslandBars(
+    playing: Boolean,
+    color: Color,
+    modifier: Modifier,
+    animate: Boolean = true,
+) {
     val durs = listOf(520, 380, 610, 450)
-    val hs =
-        durs.map {
-            t.animateFloat(
-                initialValue = 0.25f,
-                targetValue = 1f,
-                animationSpec = infiniteRepeatable(tween(it), RepeatMode.Reverse),
-                label = "bar$it",
-            )
+    val states =
+        if (animate) {
+            val t = rememberInfiniteTransition(label = "islandBars")
+            durs.map {
+                t.animateFloat(
+                    initialValue = 0.25f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(tween(it), RepeatMode.Reverse),
+                    label = "bar$it",
+                )
+            }
+        } else {
+            null
         }
+    val still = listOf(0.5f, 0.9f, 0.6f, 0.35f)
     Canvas(modifier.size(width = 22.dp, height = 18.dp)) {
         val bw = 3.dp.toPx()
         val gap = (size.width - bw * 4) / 3
-        hs.forEachIndexed { i, st ->
-            val f = if (playing) st.value else 0.3f
+        for (i in 0 until 4) {
+            val f = if (states != null) (if (playing) states[i].value else 0.3f) else still[i]
             val bh = size.height * f
             drawRoundRect(
                 color = color,
@@ -379,6 +440,60 @@ private class OverlayOwner :
     }
 }
 
+private class DragLayout(
+    context: Context,
+    private val onBegin: () -> Unit,
+    private val onMove: (Float, Float) -> Unit,
+    private val onEnd: () -> Unit,
+) : FrameLayout(context) {
+    private var downX = 0f
+    private var downY = 0f
+    private var downTime = 0L
+    private var dragging = false
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private val longPress =
+        Runnable {
+            dragging = true
+            onBegin()
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            cancelChild()
+        }
+
+    private fun cancelChild() {
+        val c = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+        super.dispatchTouchEvent(c)
+        c.recycle()
+    }
+
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = e.rawX
+                downY = e.rawY
+                downTime = e.downTime
+                dragging = false
+                postDelayed(longPress, 450)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (dragging) {
+                    onMove(e.rawX - downX, e.rawY - downY)
+                    return true
+                }
+                if (abs(e.rawX - downX) > slop || abs(e.rawY - downY) > slop) removeCallbacks(longPress)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                removeCallbacks(longPress)
+                if (dragging) {
+                    dragging = false
+                    onEnd()
+                    return true
+                }
+            }
+        }
+        return super.dispatchTouchEvent(e)
+    }
+}
+
 private class IslandHost(private val service: MusicService) {
     private val ctx: Context = service
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
@@ -390,17 +505,19 @@ private class IslandHost(private val service: MusicService) {
     private var artist by mutableStateOf("")
     private var artUrl by mutableStateOf<String?>(null)
     private var playing by mutableStateOf(false)
+    private var lyricLines by mutableStateOf<List<LyricsEntry>>(emptyList())
     private var coverColor by mutableStateOf(Color(0xFFFFA726))
     private var foreground = false
     private var hasTrack = false
 
-    private var view: ComposeView? = null
+    private var view: View? = null
     private var owner: OverlayOwner? = null
     private var params: WindowManager.LayoutParams? = null
     private var playerJob: Job? = null
     private var listener: Player.Listener? = null
     private var listened: Player? = null
 
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun start() {
         // pengaturan
         scope.launch {
@@ -410,8 +527,11 @@ private class IslandHost(private val service: MusicService) {
                         enabled = p[IslandEnabledKey] ?: false,
                         style = IslandStyle.from(p[IslandStyleKey]),
                         accent = p[IslandAccentKey] ?: 0xFFFFA726.toInt(),
-                        offsetX = p[IslandOffsetXKey] ?: 0f,
-                        offsetY = p[IslandOffsetYKey] ?: 6f,
+                        portX = p[IslandPortXKey] ?: 0.5f,
+                        portY = p[IslandPortYKey] ?: 0.006f,
+                        expW = p[IslandExpWKey] ?: 280f,
+                        expH = p[IslandExpHKey] ?: 150f,
+                        radius = p[IslandRadiusKey] ?: 22f,
                         width = p[IslandWidthKey] ?: 170f,
                         always = p[IslandAlwaysKey] ?: false,
                     )
@@ -451,6 +571,21 @@ private class IslandHost(private val service: MusicService) {
                 }
             }
         }
+        // lirik lagu yang sedang diputar
+        scope.launch {
+            service.currentMediaMetadata
+                .flatMapLatest { md ->
+                    if (md == null) flowOf(null) else service.database.lyrics(md.id)
+                }.collectLatest { ent ->
+                    val raw = ent?.lyrics
+                    lyricLines =
+                        if (raw == null || raw == LyricsEntity.LYRICS_NOT_FOUND) {
+                            emptyList()
+                        } else {
+                            runCatching { LyricsUtils.parseLyrics(raw) }.getOrDefault(emptyList())
+                        }
+                }
+        }
         // status putar (pemutar bisa diganti oleh service)
         playerJob =
             scope.launch {
@@ -486,16 +621,32 @@ private class IslandHost(private val service: MusicService) {
             },
         )
         foreground = plo.currentState.isAtLeast(Lifecycle.State.STARTED)
+        ctx.registerComponentCallbacks(configCallback)
     }
 
+    private val configCallback =
+        object : ComponentCallbacks {
+            override fun onConfigurationChanged(newConfig: Configuration) {
+                // layar berputar: bangun ulang pil supaya ukuran dan posisinya mengikuti
+                scope.launch {
+                    removeView()
+                    refresh()
+                }
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun onLowMemory() {}
+        }
+
     fun stop() {
+        runCatching { ctx.unregisterComponentCallbacks(configCallback) }
         removeView()
         listened?.let { old -> listener?.let { old.removeListener(it) } }
         scope.cancel()
     }
 
     private fun refresh() {
-        val should = cfg.enabled && hasTrack && canDrawOverlay(ctx) && (cfg.always || !foreground)
+        val should = cfg.enabled && hasTrack && canDrawOverlay(ctx) && !isLandscape() && (cfg.always || !foreground)
         if (should) {
             if (view == null) addView() else updateLayout()
         } else {
@@ -503,10 +654,25 @@ private class IslandHost(private val service: MusicService) {
         }
     }
 
-    private fun px(dp: Float) = (dp * density).toInt()
+    private fun isLandscape() = ctx.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-    private fun newParams() =
-        WindowManager.LayoutParams(
+    @Suppress("DEPRECATION")
+    private fun screenSize(): Pair<Int, Int> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val b = wm.currentWindowMetrics.bounds
+            b.width() to b.height()
+        } else {
+            val m = android.util.DisplayMetrics()
+            wm.defaultDisplay.getRealMetrics(m)
+            m.widthPixels to m.heightPixels
+        }
+
+    private fun fx() = cfg.portX
+    private fun fy() = cfg.portY
+
+    private fun newParams(): WindowManager.LayoutParams {
+        val (w, h) = screenSize()
+        return WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -517,16 +683,51 @@ private class IslandHost(private val service: MusicService) {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            x = px(cfg.offsetX)
-            y = px(cfg.offsetY)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            x = ((fx() - 0.5f) * w).toInt()
+            y = (fy() * h).toInt()
         }
+    }
 
     private fun updateLayout() {
         val v = view ?: return
         val p = params ?: return
-        p.x = px(cfg.offsetX)
-        p.y = px(cfg.offsetY)
+        val (w, h) = screenSize()
+        p.x = ((fx() - 0.5f) * w).toInt()
+        p.y = (fy() * h).toInt()
         runCatching { wm.updateViewLayout(v, p) }
+    }
+
+    // geser dengan tekan lama
+    private var dragStartX = 0
+    private var dragStartY = 0
+
+    private fun onDragBegin() {
+        dragStartX = params?.x ?: 0
+        dragStartY = params?.y ?: 0
+    }
+
+    private fun onDragMove(dx: Float, dy: Float) {
+        val v = view ?: return
+        val p = params ?: return
+        p.x = dragStartX + dx.toInt()
+        p.y = (dragStartY + dy.toInt()).coerceAtLeast(0)
+        runCatching { wm.updateViewLayout(v, p) }
+    }
+
+    private fun onDragEnd() {
+        val p = params ?: return
+        val (w, h) = screenSize()
+        val cx = (0.5f + p.x.toFloat() / w).coerceIn(0.02f, 0.98f)
+        val cy = (p.y.toFloat() / h).coerceIn(0f, 0.95f)
+        scope.launch {
+            ctx.safeDataStoreEdit {
+                it[IslandPortXKey] = cx
+                it[IslandPortYKey] = cy
+            }
+        }
     }
 
     private fun addView() {
@@ -537,10 +738,15 @@ private class IslandHost(private val service: MusicService) {
             cv.setViewTreeSavedStateRegistryOwner(o)
             cv.setViewTreeViewModelStoreOwner(o)
             cv.setContent { IslandContent() }
+            val box = DragLayout(ctx, ::onDragBegin, ::onDragMove, ::onDragEnd)
+            box.setViewTreeLifecycleOwner(o)
+            box.setViewTreeSavedStateRegistryOwner(o)
+            box.setViewTreeViewModelStoreOwner(o)
+            box.addView(cv)
             val p = newParams()
-            wm.addView(cv, p)
+            wm.addView(box, p)
             owner = o
-            view = cv
+            view = box
             params = p
         }
     }
@@ -556,12 +762,22 @@ private class IslandHost(private val service: MusicService) {
     @Composable
     private fun IslandContent() {
         var expanded by remember { mutableStateOf(false) }
+        var pos by remember { mutableStateOf(0L) }
         LaunchedEffect(expanded) {
             if (expanded) {
-                delay(4500)
+                delay(9000)
                 expanded = false
             }
         }
+        LaunchedEffect(expanded) {
+            while (expanded) {
+                pos = service.player.currentPosition
+                delay(250)
+            }
+        }
+        val idx = if (lyricLines.isEmpty()) -1 else LyricsUtils.findCurrentLineIndex(lyricLines, pos)
+        val line = lyricLines.getOrNull(idx)?.text?.ifBlank { "♪" } ?: ""
+        val next = lyricLines.getOrNull(idx + 1)?.text.orEmpty()
         IslandView(
             cfg = cfg,
             title = title,
@@ -570,6 +786,8 @@ private class IslandHost(private val service: MusicService) {
             playing = playing,
             coverColor = coverColor,
             expanded = expanded,
+            lyricLine = if (lyricLines.isEmpty()) "Lirik belum tersedia" else line,
+            nextLine = next,
             onTap = { expanded = true },
             onOpenApp = {
                 expanded = false

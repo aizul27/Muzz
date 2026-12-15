@@ -15,7 +15,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -58,8 +66,11 @@ import com.metrolist.music.island.IslandAccentKey
 import com.metrolist.music.island.IslandAlwaysKey
 import com.metrolist.music.island.IslandConfig
 import com.metrolist.music.island.IslandEnabledKey
-import com.metrolist.music.island.IslandOffsetXKey
-import com.metrolist.music.island.IslandOffsetYKey
+import com.metrolist.music.island.IslandExpHKey
+import com.metrolist.music.island.IslandExpWKey
+import com.metrolist.music.island.IslandRadiusKey
+import com.metrolist.music.island.IslandPortXKey
+import com.metrolist.music.island.IslandPortYKey
 import com.metrolist.music.island.IslandStyle
 import com.metrolist.music.island.IslandStyleKey
 import com.metrolist.music.island.IslandView
@@ -78,8 +89,11 @@ fun IslandSettings(navController: NavController) {
     val (enabled, onEnabled) = rememberPreference(IslandEnabledKey, defaultValue = false)
     val (styleName, onStyle) = rememberPreference(IslandStyleKey, defaultValue = IslandStyle.BLACK.name)
     val (accent, onAccent) = rememberPreference(IslandAccentKey, defaultValue = 0xFFFFA726.toInt())
-    val (offX, onOffX) = rememberPreference(IslandOffsetXKey, defaultValue = 0f)
-    val (offY, onOffY) = rememberPreference(IslandOffsetYKey, defaultValue = 6f)
+    val (portX, onPortX) = rememberPreference(IslandPortXKey, defaultValue = 0.5f)
+    val (portY, onPortY) = rememberPreference(IslandPortYKey, defaultValue = 0.006f)
+    val (expW, onExpW) = rememberPreference(IslandExpWKey, defaultValue = 280f)
+    val (expH, onExpH) = rememberPreference(IslandExpHKey, defaultValue = 150f)
+    val (radius, onRadius) = rememberPreference(IslandRadiusKey, defaultValue = 22f)
     val (width, onWidth) = rememberPreference(IslandWidthKey, defaultValue = 170f)
     val (always, onAlways) = rememberPreference(IslandAlwaysKey, defaultValue = false)
     val style = IslandStyle.from(styleName)
@@ -95,17 +109,21 @@ fun IslandSettings(navController: NavController) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
 
-    var liveX by remember(offX) { mutableFloatStateOf(offX) }
-    var liveY by remember(offY) { mutableFloatStateOf(offY) }
     var liveW by remember(width) { mutableFloatStateOf(width) }
+    var liveEW by remember(expW) { mutableFloatStateOf(expW) }
+    var liveEH by remember(expH) { mutableFloatStateOf(expH) }
+    var liveR by remember(radius) { mutableFloatStateOf(radius) }
 
     val previewCfg =
         IslandConfig(
             enabled = enabled,
             style = style,
             accent = accent,
-            offsetX = liveX,
-            offsetY = liveY,
+            portX = portX,
+            portY = portY,
+            expW = liveEW,
+            expH = liveEH,
+            radius = liveR,
             width = liveW,
             always = always,
         )
@@ -120,43 +138,54 @@ fun IslandSettings(navController: NavController) {
         Spacer(Modifier.windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top)))
         Spacer(Modifier.height(16.dp))
 
-        // Pratinjau: layar bagian atas HP
+        Text(
+            "Geser pil di pratinjau untuk mengatur posisinya. Di layar sebenarnya, tekan lama pil lalu geser.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            PositionPreview(
+                label = "Posisi (potret)",
+                modifier = Modifier.fillMaxWidth(0.5f),
+                aspect = 9f / 16f,
+                cfg = previewCfg,
+                cx = portX,
+                cy = portY,
+                onChange = { x, y ->
+                    onPortX(x)
+                    onPortY(y)
+                },
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("Saat diketuk (dengan lirik)", style = MaterialTheme.typography.labelMedium)
+        Spacer(Modifier.height(6.dp))
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(150.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .background(Brush.verticalGradient(listOf(Color(0xFF1F2A44), Color(0xFF0B0F1A)))),
+                .clip(RoundedCornerShape(18.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF1F2A44), Color(0xFF0B0F1A))))
+                .padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 16.dp)
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black),
+            IslandView(
+                cfg = previewCfg,
+                title = "Meloflow",
+                artist = "Pratinjau",
+                artUrl = null,
+                playing = true,
+                coverColor = Color(0xFF3B82F6),
+                expanded = true,
+                lyricLine = "Lirik berjalan tampil di sini",
+                nextLine = "Baris berikutnya",
+                interactive = false,
+                onTap = {},
+                onOpenApp = {},
+                onPrev = {},
+                onPlayPause = {},
+                onNext = {},
             )
-            Box(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = (liveY / 2f).dp + 8.dp, start = 0.dp)
-                    .padding(start = (liveX / 2f).coerceAtLeast(0f).dp, end = (-liveX / 2f).coerceAtLeast(0f).dp),
-            ) {
-                IslandView(
-                    cfg = previewCfg.copy(width = liveW * 0.8f),
-                    title = "Meloflow",
-                    artist = "Pratinjau",
-                    artUrl = null,
-                    playing = true,
-                    coverColor = Color(0xFF3B82F6),
-                    expanded = false,
-                    onTap = {},
-                    onOpenApp = {},
-                    onPrev = {},
-                    onPlayPause = {},
-                    onNext = {},
-                )
-            }
         }
 
         Spacer(Modifier.height(16.dp))
@@ -221,6 +250,7 @@ fun IslandSettings(navController: NavController) {
                             playing = true,
                             coverColor = Color(0xFF3B82F6),
                             expanded = false,
+                            interactive = false,
                             onTap = {},
                             onOpenApp = {},
                             onPrev = {},
@@ -270,28 +300,35 @@ fun IslandSettings(navController: NavController) {
         )
 
         Spacer(Modifier.height(20.dp))
-        Text("Tata letak", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text("Ukuran", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(4.dp))
-        Text("Posisi horizontal: ${liveX.toInt()} dp")
-        Slider(
-            value = liveX,
-            onValueChange = { liveX = it },
-            onValueChangeFinished = { onOffX(liveX) },
-            valueRange = -150f..150f,
-        )
-        Text("Posisi vertikal: ${liveY.toInt()} dp")
-        Slider(
-            value = liveY,
-            onValueChange = { liveY = it },
-            onValueChangeFinished = { onOffY(liveY) },
-            valueRange = 0f..120f,
-        )
-        Text("Lebar: ${liveW.toInt()} dp")
+        Text("Lebar pil: ${liveW.toInt()} dp")
         Slider(
             value = liveW,
             onValueChange = { liveW = it },
             onValueChangeFinished = { onWidth(liveW) },
             valueRange = 120f..260f,
+        )
+        Text("Lebar saat dibuka: ${liveEW.toInt()} dp")
+        Slider(
+            value = liveEW,
+            onValueChange = { liveEW = it },
+            onValueChangeFinished = { onExpW(liveEW) },
+            valueRange = 220f..330f,
+        )
+        Text("Tinggi saat dibuka: ${liveEH.toInt()} dp")
+        Slider(
+            value = liveEH,
+            onValueChange = { liveEH = it },
+            onValueChangeFinished = { onExpH(liveEH) },
+            valueRange = 110f..220f,
+        )
+        Text("Lengkungan sudut: ${liveR.toInt()} dp")
+        Slider(
+            value = liveR,
+            onValueChange = { liveR = it },
+            onValueChangeFinished = { onRadius(liveR) },
+            valueRange = 6f..44f,
         )
         Spacer(Modifier.height(24.dp))
     }
@@ -308,3 +345,82 @@ fun IslandSettings(navController: NavController) {
         },
     )
 }
+
+@Composable
+private fun PositionPreview(
+    label: String,
+    modifier: Modifier,
+    aspect: Float,
+    cfg: IslandConfig,
+    cx: Float,
+    cy: Float,
+    onChange: (Float, Float) -> Unit,
+) {
+    var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    var fx by remember(cx) { mutableFloatStateOf(cx) }
+    var fy by remember(cy) { mutableFloatStateOf(cy) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val scale = 0.42f
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .androidx_aspect(aspect)
+                .clip(RoundedCornerShape(18.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF1F2A44), Color(0xFF0B0F1A))))
+                .onSizeChanged { size = it }
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragEnd = { onChange(fx, fy) },
+                    ) { change, _ ->
+                        change.consume()
+                        if (size.width > 0 && size.height > 0) {
+                            fx = (change.position.x / size.width).coerceIn(0.05f, 0.95f)
+                            fy = (change.position.y / size.height).coerceIn(0f, 0.9f)
+                        }
+                    }
+                }.pointerInput(Unit) {
+                    detectTapGestures { pos ->
+                        if (size.width > 0 && size.height > 0) {
+                            fx = (pos.x / size.width).coerceIn(0.05f, 0.95f)
+                            fy = (pos.y / size.height).coerceIn(0f, 0.9f)
+                            onChange(fx, fy)
+                        }
+                    }
+                },
+        ) {
+            val w0 = with(density) { cfg.width.dp.toPx() }
+            val h0 = with(density) { 38.dp.toPx() }
+            Box(
+                Modifier
+                    .wrapContentSize(Alignment.TopStart, unbounded = true)
+                    .offset {
+                        androidx.compose.ui.unit.IntOffset(
+                            (fx * size.width - w0 / 2f).toInt(),
+                            (fy * size.height + h0 * scale / 2f - h0 / 2f).toInt(),
+                        )
+                    }.graphicsLayer(scaleX = scale, scaleY = scale),
+            ) {
+                IslandView(
+                    cfg = cfg,
+                    title = "Meloflow",
+                    artist = "Pratinjau",
+                    artUrl = null,
+                    playing = true,
+                    coverColor = Color(0xFF3B82F6),
+                    expanded = false,
+                    interactive = false,
+                    onTap = {},
+                    onOpenApp = {},
+                    onPrev = {},
+                    onPlayPause = {},
+                    onNext = {},
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+private fun Modifier.androidx_aspect(r: Float): Modifier = this.aspectRatio(r)

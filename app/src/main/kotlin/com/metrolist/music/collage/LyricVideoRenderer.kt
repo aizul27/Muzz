@@ -34,6 +34,13 @@ enum class LyricTemplate(
     AESTHETIC("Estetik"),
 }
 
+/** Crop satu foto: zoom >= 1, titik tengah (cx, cy) dalam pecahan 0..1 dari foto. */
+data class PhotoCrop(
+    val zoom: Float = 1f,
+    val cx: Float = 0.5f,
+    val cy: Float = 0.5f,
+)
+
 /** Pengaturan tampilan foto. Semua nilai ada di rentang yang jelas supaya mudah dibuat slider. */
 data class LookParams(
     val brightness: Float = 0f, // -0.3..0.3
@@ -96,6 +103,7 @@ class LyricFrameRenderer(
     val durationMs: Long,
     private val template: LyricTemplate,
     private val look: LookParams,
+    private val crops: List<PhotoCrop> = emptyList(),
 ) {
     companion object {
         const val DW = 720f
@@ -317,13 +325,15 @@ class LyricFrameRenderer(
         alpha: Float,
         index: Int,
     ) {
+        val crop = crops.getOrNull(index) ?: PhotoCrop()
         val s0 = max(DW / bmp.width, DH / bmp.height)
-        val zoom = 1.07f + 0.12f * local
-        val s = s0 * zoom
-        val pan = sin(index * 1.7f) * 24f * (local - 0.5f)
+        val s = s0 * crop.zoom * (1.02f + 0.10f * local)
+        val pan = sin(index * 1.7f) * 20f * (local - 0.5f)
+        val tx = (DW / 2f - crop.cx * bmp.width * s + pan).coerceIn(DW - bmp.width * s, 0f)
+        val ty = (DH / 2f - crop.cy * bmp.height * s).coerceIn(DH - bmp.height * s, 0f)
         val m = Matrix()
         m.setScale(s, s)
-        m.postTranslate((DW - bmp.width * s) / 2f + pan, (DH - bmp.height * s) / 2f)
+        m.postTranslate(tx, ty)
         photoPaint.alpha = (alpha * 255).toInt()
         canvas.drawBitmap(bmp, m, photoPaint)
     }

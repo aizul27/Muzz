@@ -11,6 +11,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import coil3.toBitmap
+import coil3.request.allowHardware
+import coil3.request.ImageRequest
+import coil3.imageLoader
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,6 +72,9 @@ import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.R
 import com.metrolist.music.collage.AmbCollagePathKey
 import com.metrolist.music.collage.MeloflowCollage
+import com.metrolist.music.collage.MusicInfo
+import com.metrolist.music.collage.MusicStyle
+import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.utils.backToMain
 import com.metrolist.music.utils.rememberPreference
@@ -70,11 +83,19 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CollageStudio(navController: NavController) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var photos by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
+    var uriKeys by remember { mutableStateOf<List<String>>(emptyList()) }
+    var musicStyle by remember { mutableStateOf(MusicStyle.NONE) }
+    var notes by remember { mutableStateOf(false) }
+    var mTitle by remember { mutableStateOf("") }
+    var mArtist by remember { mutableStateOf("") }
+    var mCover by remember { mutableStateOf<Bitmap?>(null) }
+    val pc = LocalPlayerConnection.current
     var seed by remember { mutableLongStateOf(7L) }
     var blur by remember { mutableFloatStateOf(0f) }
     var dark by remember { mutableFloatStateOf(0f) }
@@ -93,27 +114,32 @@ fun CollageStudio(navController: NavController) {
 
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris ->
-            if (uris.isNotEmpty()) {
+            // foto yang sama tidak ditambahkan dua kali; maksimal 20
+            val fresh = uris.filter { it.toString() !in uriKeys }.take(20 - photos.size)
+            if (fresh.isNotEmpty()) {
                 scope.launch {
                     busy = true
-                    photos = withContext(Dispatchers.IO) { uris.mapNotNull { MeloflowCollage.decode(ctx, it) } }
+                    val decoded = withContext(Dispatchers.IO) { fresh.map { it.toString() to MeloflowCollage.decode(ctx, it) } }
+                    val ok = decoded.filter { it.second != null }
+                    photos = photos + ok.map { it.second!! }
+                    uriKeys = uriKeys + ok.map { it.first }
                     busy = false
-                    if (photos.isEmpty()) Toast.makeText(ctx, "Foto tidak bisa dibaca", Toast.LENGTH_SHORT).show()
+                    if (ok.size < decoded.size) Toast.makeText(ctx, "Sebagian foto tidak bisa dibaca", Toast.LENGTH_SHORT).show()
                 }
             }
         }
 
-    LaunchedEffect(photos, seed, blur, dark, name, showClock) {
+    LaunchedEffect(photos, seed, blur, dark, name, showClock, musicStyle, notes, mTitle, mArtist, mCover) {
         delay(150)
         preview =
             withContext(Dispatchers.Default) {
-                MeloflowCollage.render(photos, pw, ph, seed, blur.toInt(), dark.toInt(), name, showClock)
+                MeloflowCollage.render(photos, pw, ph, seed, blur.toInt(), dark.toInt(), name, showClock, musicStyle, MusicInfo(mTitle, mArtist, mCover), notes)
             }
     }
 
     suspend fun finalBitmap(): Bitmap =
         withContext(Dispatchers.Default) {
-            MeloflowCollage.render(photos, sw, sh, seed, blur.toInt(), dark.toInt(), name, showClock)
+            MeloflowCollage.render(photos, sw, sh, seed, blur.toInt(), dark.toInt(), name, showClock, musicStyle, MusicInfo(mTitle, mArtist, mCover), notes)
         }
 
     Column(
@@ -158,13 +184,41 @@ fun CollageStudio(navController: NavController) {
                 onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 enabled = !busy,
                 modifier = Modifier.weight(1f),
-            ) { Text(if (photos.isEmpty()) "Pilih foto" else "Ganti foto (${photos.size})") }
+            ) { Text(if (photos.isEmpty()) "Pilih foto (2-20)" else "Tambah foto (${photos.size}/20)") }
             OutlinedButton(
                 onClick = { seed = seed * 31L + 17L },
-                enabled = photos.isNotEmpty() && !busy,
+                enabled = photos.size >= 2 && !busy,
                 modifier = Modifier.weight(1f),
             ) { Text("Acak susunan") }
         }
+
+        if (photos.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                photos.forEachIndexed { i, b ->
+                    Box(Modifier.size(64.dp).clip(RoundedCornerShape(10.dp))) {
+                        Image(b.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.size(64.dp))
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .size(22.dp)
+                                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(11.dp))
+                                .clickable {
+                                    photos = photos.filterIndexed { k, _ -> k != i }
+                                    uriKeys = uriKeys.filterIndexed { k, _ -> k != i }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) { Text("x", color = Color.White, style = MaterialTheme.typography.labelSmall) }
+                    }
+                }
+            }
+        }
+        Text(
+            if (photos.size < 2) "Pilih minimal 2 foto. Tiap foto dipakai satu kali, susunannya menyesuaikan jumlah foto." else "Tiap foto dipakai satu kali. Tekan x untuk membuang foto.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 6.dp),
+        )
 
         Spacer(Modifier.height(16.dp))
         Text("Blur: ${blur.toInt()}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -196,7 +250,60 @@ fun CollageStudio(navController: NavController) {
         }
 
         Spacer(Modifier.height(8.dp))
-        val ready = photos.isNotEmpty() && !busy
+        Text("Elemen musik", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MusicStyle.entries.forEach { m ->
+                FilterChip(selected = musicStyle == m, onClick = { musicStyle = m }, label = { Text(m.label) })
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("Not musik berhamburan", style = MaterialTheme.typography.bodyLarge)
+            Switch(checked = notes, onCheckedChange = { notes = it })
+        }
+        if (musicStyle != MusicStyle.NONE) {
+            OutlinedTextField(
+                value = mTitle,
+                onValueChange = { mTitle = it },
+                label = { Text("Judul lagu") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = mArtist,
+                onValueChange = { mArtist = it },
+                label = { Text("Artis") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            val md = pc?.mediaMetadata?.collectAsState()?.value
+            OutlinedButton(
+                onClick = {
+                    if (md != null) {
+                        mTitle = md.title
+                        mArtist = md.artists.joinToString { it.name }
+                        scope.launch {
+                            mCover =
+                                withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        val req = ImageRequest.Builder(ctx).data(md.thumbnailUrl).size(400, 400).allowHardware(false).build()
+                                        ctx.imageLoader.execute(req).image?.toBitmap()
+                                    }.getOrNull()
+                                }
+                        }
+                    }
+                },
+                enabled = md != null,
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            ) { Text(if (md != null) "Pakai lagu yang sedang diputar" else "Tidak ada lagu yang diputar") }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        val ready = photos.size >= 2 && !busy
         Button(
             onClick = {
                 scope.launch {

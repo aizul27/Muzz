@@ -6,6 +6,24 @@
 package com.metrolist.music.ui.screens.settings
 
 import android.graphics.Bitmap
+import com.metrolist.music.collage.PhotoCrop
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.key
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.Canvas
+import android.widget.VideoView
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -84,13 +102,19 @@ fun LyricVideoStudio(
     val ctx = LocalContext.current
     var query by remember { mutableStateOf("") }
     var preview by remember { mutableStateOf<Bitmap?>(null) }
+    var cropIdx by remember { mutableIntStateOf(-1) }
 
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(6)) { uris ->
             if (uris.isNotEmpty()) vm.addPhotos(uris)
         }
 
-    LaunchedEffect(vm.photos.size, vm.song, vm.startLine, vm.durationSec, vm.template, vm.look, vm.cover) {
+    LaunchedEffect(vm.photos.isNotEmpty()) {
+        if (vm.photos.isNotEmpty()) vm.loadRecommendations()
+    }
+
+    val cropSnapshot = vm.crops.toList()
+    LaunchedEffect(vm.photos.size, vm.song, vm.startLine, vm.durationSec, vm.template, vm.look, vm.cover, cropSnapshot) {
         if (vm.photos.isEmpty()) {
             preview = null
             return@LaunchedEffect
@@ -121,7 +145,7 @@ fun LyricVideoStudio(
         Heading("1. Foto")
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             vm.photos.forEachIndexed { i, b ->
-                Box(Modifier.size(76.dp).clip(RoundedCornerShape(12.dp))) {
+                Box(Modifier.size(76.dp).clip(RoundedCornerShape(12.dp)).clickable { cropIdx = i }) {
                     Image(b.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.size(76.dp))
                     Box(
                         Modifier
@@ -145,7 +169,7 @@ fun LyricVideoStudio(
             }
         }
         Text(
-            "Sampai 6 foto. Kalau lebih dari satu, fotonya berganti halus selama video.",
+            "Sampai 6 foto, tiap foto hanya sekali. Ketuk foto untuk crop. Kalau lebih dari satu, fotonya berganti halus selama video.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp),
@@ -186,7 +210,16 @@ fun LyricVideoStudio(
         OutlinedButton(onClick = { vm.search(query) }, enabled = query.isNotBlank() && !vm.searching, modifier = Modifier.fillMaxWidth()) {
             Text(if (vm.searching) "Mencari..." else "Cari")
         }
-        vm.results.forEach { c ->
+        val shown = if (vm.results.isNotEmpty() || vm.searching) vm.results.toList() else vm.recs.toList()
+        if (vm.results.isEmpty() && !vm.searching && vm.photos.isNotEmpty()) {
+            Text(
+                if (vm.recLoading && vm.recs.isEmpty()) "Mencari rekomendasi lagu untuk fotomu..." else if (vm.recs.isNotEmpty()) "Rekomendasi untuk fotomu" else "",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
+        shown.forEach { c ->
             val selected = vm.song === c
             Row(
                 Modifier
@@ -200,15 +233,15 @@ fun LyricVideoStudio(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 AsyncImage(
-                    model = c.item.thumbnail,
+                    model = c.thumb,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)),
                 )
                 Column(Modifier.weight(1f)) {
-                    Text(c.item.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(c.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        c.item.artists.joinToString { it.name },
+                        c.artist,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -230,24 +263,63 @@ fun LyricVideoStudio(
         val song = vm.song
         if (song != null) {
             Heading("3. Bagian lagu")
-            Text("Mulai dari baris:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
-                song.lines.getOrNull(vm.startLine)?.text.orEmpty(),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                "Ketuk baris lirik untuk memilih awal video, atau geser slider. Baris yang masuk video diberi warna.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(6.dp))
+            val endMs = vm.startMs() + vm.durationMs()
+            val listState = rememberScrollState()
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 260.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                    .verticalScroll(listState),
+            ) {
+                song.lines.forEachIndexed { i, ln ->
+                    val inside = ln.time >= vm.startMs() && ln.time < endMs
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(
+                                if (i == vm.startLine) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                                } else if (inside) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                } else {
+                                    Color.Transparent
+                                },
+                            ).clickable { vm.startLine = i }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        val sec = (ln.time / 1000).toInt()
+                        Text(
+                            "%d:%02d".format(sec / 60, sec % 60),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(ln.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
             Slider(
                 value = vm.startLine.toFloat(),
                 onValueChange = { vm.startLine = it.toInt() },
                 valueRange = 0f..(song.lines.size - 3).coerceAtLeast(1).toFloat(),
             )
-            Text("Durasi: ${vm.durationSec} detik", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                "Panjang video: ${vm.durationMs() / 1000} detik",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
             Slider(
                 value = vm.durationSec.toFloat(),
                 onValueChange = { vm.durationSec = it.toInt() },
-                valueRange = 15f..40f,
+                valueRange = 5f..60f,
             )
         }
 
@@ -306,7 +378,32 @@ fun LyricVideoStudio(
             LinearProgressIndicator(progress = { vm.progress }, modifier = Modifier.fillMaxWidth())
             Text(vm.status, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
         }
-        if (vm.resultFile != null && !vm.working) {
+        val resFile = vm.resultFile
+        if (resFile != null && !vm.working) {
+            Spacer(Modifier.height(12.dp))
+            Text("Hasil video (ketuk untuk jeda / putar)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                key(resFile.absolutePath) {
+                    AndroidView(
+                        factory = { c ->
+                            VideoView(c).apply {
+                                setVideoURI(Uri.fromFile(resFile))
+                                setOnPreparedListener {
+                                    it.isLooping = true
+                                    start()
+                                }
+                                setOnClickListener { if (isPlaying) pause() else start() }
+                            }
+                        },
+                        modifier =
+                            Modifier
+                                .fillMaxWidth(0.7f)
+                                .aspectRatio(9f / 16f)
+                                .clip(RoundedCornerShape(16.dp)),
+                    )
+                }
+            }
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = {
@@ -322,6 +419,18 @@ fun LyricVideoStudio(
             ) { Text("Simpan video ke galeri") }
         }
         Spacer(Modifier.height(32.dp))
+    }
+
+    if (cropIdx in vm.photos.indices) {
+        CropDialog(
+            bitmap = vm.photos[cropIdx],
+            initial = vm.crops.getOrNull(cropIdx) ?: PhotoCrop(),
+            onSave = {
+                vm.setCrop(cropIdx, it)
+                cropIdx = -1
+            },
+            onDismiss = { cropIdx = -1 },
+        )
     }
 
     TopAppBar(
@@ -353,4 +462,92 @@ private fun LookSlider(
 ) {
     Text(label, style = MaterialTheme.typography.bodyMedium)
     Slider(value = value, onValueChange = onChange, valueRange = range)
+}
+
+/** Atur bagian foto yang dipakai: geser dengan satu jari, cubit untuk zoom. Bingkai = layar video (9:16). */
+@Composable
+private fun CropDialog(
+    bitmap: Bitmap,
+    initial: PhotoCrop,
+    onSave: (PhotoCrop) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var zoom by remember { mutableFloatStateOf(initial.zoom) }
+    var cx by remember { mutableFloatStateOf(initial.cx) }
+    var cy by remember { mutableFloatStateOf(initial.cy) }
+    var box by remember { mutableStateOf(IntSize.Zero) }
+    val img = remember(bitmap) { bitmap.asImageBitmap() }
+
+    fun clamp(
+        z: Float,
+        x: Float,
+        y: Float,
+    ): Triple<Float, Float, Float> {
+        val bw = box.width.toFloat().coerceAtLeast(1f)
+        val bh = box.height.toFloat().coerceAtLeast(1f)
+        val s = maxOf(bw / bitmap.width, bh / bitmap.height) * z
+        val hw = (bw / (2f * bitmap.width * s)).coerceAtMost(0.5f)
+        val hh = (bh / (2f * bitmap.height * s)).coerceAtMost(0.5f)
+        return Triple(z, x.coerceIn(hw, 1f - hw), y.coerceIn(hh, 1f - hh))
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Crop foto") },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(0.72f)
+                        .aspectRatio(9f / 16f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.Black)
+                        .onSizeChanged { box = it }
+                        .pointerInput(bitmap) {
+                            detectTransformGestures { _, pan, gz, _ ->
+                                val nz = (zoom * gz).coerceIn(1f, 4f)
+                                val bw = box.width.toFloat().coerceAtLeast(1f)
+                                val bh = box.height.toFloat().coerceAtLeast(1f)
+                                val s = maxOf(bw / bitmap.width, bh / bitmap.height) * nz
+                                val r = clamp(nz, cx - pan.x / (bitmap.width * s), cy - pan.y / (bitmap.height * s))
+                                zoom = r.first
+                                cx = r.second
+                                cy = r.third
+                            }
+                        },
+                ) {
+                    Canvas(Modifier.fillMaxSize().clipToBounds()) {
+                        val s = maxOf(size.width / bitmap.width, size.height / bitmap.height) * zoom
+                        drawImage(
+                            img,
+                            dstOffset = IntOffset((size.width / 2f - cx * bitmap.width * s).toInt(), (size.height / 2f - cy * bitmap.height * s).toInt()),
+                            dstSize = IntSize((bitmap.width * s).toInt(), (bitmap.height * s).toInt()),
+                        )
+                    }
+                }
+                Slider(
+                    value = zoom,
+                    onValueChange = {
+                        val r = clamp(it, cx, cy)
+                        zoom = r.first
+                        cx = r.second
+                        cy = r.third
+                    },
+                    valueRange = 1f..4f,
+                )
+                Text("Zoom ${"%.1f".format(zoom)}x", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(PhotoCrop(zoom, cx, cy)) }) { Text("Simpan") } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = {
+                    zoom = 1f
+                    cx = 0.5f
+                    cy = 0.5f
+                }) { Text("Reset") }
+                TextButton(onClick = onDismiss) { Text("Batal") }
+            }
+        },
+    )
 }

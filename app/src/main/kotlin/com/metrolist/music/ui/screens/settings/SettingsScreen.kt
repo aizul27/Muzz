@@ -165,6 +165,9 @@ fun SettingsScreen(
                 GlassItem(R.drawable.insert_photo, "Studio Kolase", "Wallpaper dari foto, blur dan gelap") {
                     navController.navigate("settings/collage")
                 },
+                GlassItem(R.drawable.lyrics, "Poster Lirik", "Video foto + lagu + lirik berjalan") {
+                    navController.navigate("settings/lyricvideo")
+                },
             ),
             getSheen,
         )

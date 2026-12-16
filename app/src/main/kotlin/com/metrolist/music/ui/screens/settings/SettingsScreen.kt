@@ -162,6 +162,9 @@ fun SettingsScreen(
                     navController.navigate("settings/island")
                 },
                 GlassItem(R.drawable.palette, tAppearance) { navController.navigate("settings/appearance") },
+                GlassItem(R.drawable.insert_photo, "Studio Kolase", "Wallpaper dari foto, blur dan gelap") {
+                    navController.navigate("settings/collage")
+                },
             ),
             getSheen,
         )

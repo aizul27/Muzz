@@ -34,7 +34,11 @@ import com.metrolist.music.collage.LyricTemplate
 import com.metrolist.music.collage.LyricVideoEncoder
 import com.metrolist.music.collage.MeloflowCollage
 import com.metrolist.music.constants.AudioQuality
+import com.metrolist.music.db.MusicDatabase
 import com.metrolist.music.db.entities.LyricsEntity
+import com.metrolist.music.models.MediaMetadata
+import com.metrolist.music.collage.PhotoCrop
+import kotlinx.coroutines.flow.first
 import com.metrolist.music.lyrics.LyricsEntry
 import com.metrolist.music.lyrics.LyricsHelper
 import com.metrolist.music.lyrics.LyricsUtils
@@ -58,20 +62,31 @@ class LyricVideoViewModel
 constructor(
     @ApplicationContext private val context: Context,
     private val lyricsHelper: LyricsHelper,
+    private val database: MusicDatabase,
 ) : ViewModel() {
     /** Lagu yang liriknya sudah ada dan bertanda waktu. Lagu tanpa lirik tidak pernah masuk daftar. */
     class Candidate(
-        val item: SongItem,
+        val id: String,
+        val title: String,
+        val artist: String,
+        val thumb: String,
+        val durationSec: Int,
         val lines: List<LyricsEntry>,
     )
 
     val photos = mutableStateListOf<Bitmap>()
+    val crops = mutableStateListOf<PhotoCrop>()
+    private val uriKeys = mutableListOf<String>()
+    val recs = mutableStateListOf<Candidate>()
+    var recLoading by mutableStateOf(false)
+    private var recStarted = false
     val results = mutableStateListOf<Candidate>()
     var searching by mutableStateOf(false)
     var song by mutableStateOf<Candidate?>(null)
     var cover by mutableStateOf<Bitmap?>(null)
     var startLine by mutableIntStateOf(0)
     var durationSec by mutableIntStateOf(25)
+    var photoLimit = 6
     var template by mutableStateOf(LyricTemplate.APPLE)
     var look by mutableStateOf(LOOK_PRESETS[1].second)
     var lookName by mutableStateOf(LOOK_PRESETS[1].first)
@@ -88,19 +103,36 @@ constructor(
 
     fun addPhotos(uris: List<Uri>) {
         viewModelScope.launch {
-            val room = 6 - photos.size
-            if (room <= 0) return@launch
+            // foto yang sama tidak ditambahkan dua kali
+            val fresh = uris.filter { it.toString() !in uriKeys }.take(photoLimit - photos.size)
+            if (fresh.isEmpty()) return@launch
             val got =
                 withContext(Dispatchers.IO) {
-                    uris.take(room).mapNotNull { MeloflowCollage.decode(context, it, 1400) }
+                    fresh.map { it.toString() to MeloflowCollage.decode(context, it, 1400) }
                 }
-            photos.addAll(got)
-            if (got.isEmpty()) message = "Foto tidak bisa dibaca"
+            val ok = got.filter { it.second != null }
+            ok.forEach {
+                photos.add(it.second!!)
+                crops.add(PhotoCrop())
+                uriKeys.add(it.first)
+            }
+            if (ok.size < got.size) message = "Sebagian foto tidak bisa dibaca"
         }
     }
 
     fun removePhoto(i: Int) {
-        if (i in photos.indices) photos.removeAt(i)
+        if (i in photos.indices) {
+            photos.removeAt(i)
+            crops.removeAt(i)
+            uriKeys.removeAt(i)
+        }
+    }
+
+    fun setCrop(
+        i: Int,
+        c: PhotoCrop,
+    ) {
+        if (i in crops.indices) crops[i] = c
     }
 
     // ---------------- lagu ----------------
@@ -125,17 +157,51 @@ constructor(
                     }
                 // satu per satu: pencari lirik membatalkan pencarian yang sedang jalan kalau dipanggil bersamaan
                 for (item in items) {
-                    val c = check(item)
+                    val c = check(item.toMediaMetadata())
                     if (c != null) results.add(c)
                 }
                 searching = false
             }
     }
 
-    private suspend fun check(item: SongItem): Candidate? =
+    /** Rekomendasi saat foto sudah dipilih: dari lagu yang sering didengar, dengan cadangan pencarian umum. */
+    fun loadRecommendations() {
+        if (recStarted) return
+        recStarted = true
+        viewModelScope.launch {
+            recLoading = true
+            val songs =
+                withContext(Dispatchers.IO) {
+                    runCatching { database.quickPicks().first() }.getOrDefault(emptyList())
+                }.shuffled().take(14)
+            for (sg in songs) {
+                if (recs.size >= 6) break
+                check(sg.toMediaMetadata())?.let { recs.add(it) }
+            }
+            if (recs.size < 4) {
+                val items =
+                    withContext(Dispatchers.IO) {
+                        YouTube
+                            .search("lagu populer", YouTube.SearchFilter.FILTER_SONG)
+                            .getOrNull()
+                            ?.items
+                            ?.filterIsInstance<SongItem>()
+                            ?.take(8)
+                            .orEmpty()
+                    }
+                for (item in items) {
+                    if (recs.size >= 6) break
+                    check(item.toMediaMetadata())?.let { if (recs.none { r -> r.id == it.id }) recs.add(it) }
+                }
+            }
+            recLoading = false
+        }
+    }
+
+    private suspend fun check(md: MediaMetadata): Candidate? =
         withContext(Dispatchers.IO) {
             runCatching {
-                val r = lyricsHelper.getLyrics(item.toMediaMetadata())
+                val r = lyricsHelper.getLyrics(md)
                 val raw = r.lyrics
                 val synced = Regex("\\[\\d{1,2}:\\d{2}").containsMatchIn(raw)
                 if (raw == LyricsEntity.LYRICS_NOT_FOUND || !synced) {
@@ -146,7 +212,18 @@ constructor(
                             .parseLyrics(raw)
                             .filter { !it.isBackground && it.text.isNotBlank() }
                             .sortedBy { it.time }
-                    if (lines.size < 4) null else Candidate(item, lines)
+                    if (lines.size < 4) {
+                        null
+                    } else {
+                        Candidate(
+                            id = md.id,
+                            title = md.title,
+                            artist = md.artists.joinToString { it.name },
+                            thumb = md.thumbnailUrl.orEmpty(),
+                            durationSec = md.duration,
+                            lines = lines,
+                        )
+                    }
                 }
             }.getOrNull()
         }
@@ -160,14 +237,14 @@ constructor(
             cover =
                 withContext(Dispatchers.IO) {
                     runCatching {
-                        val req = ImageRequest.Builder(context).data(c.item.thumbnail).size(400, 400).allowHardware(false).build()
+                        val req = ImageRequest.Builder(context).data(c.thumb).size(400, 400).allowHardware(false).build()
                         context.imageLoader.execute(req).image?.toBitmap()
                     }.getOrNull()
                 }
         }
     }
 
-    fun songDurationMs(): Long = (song?.item?.duration ?: 0) * 1000L
+    fun songDurationMs(): Long = (song?.durationSec ?: 0).coerceAtLeast(0) * 1000L
 
     fun startMs(): Long {
         val c = song ?: return 0L
@@ -192,13 +269,14 @@ constructor(
         return LyricFrameRenderer(
             photos = photos.toList(),
             cover = cover,
-            title = c?.item?.title ?: "Judul lagu",
-            artist = c?.item?.artists?.joinToString { it.name } ?: "Nama artis",
+            title = c?.title ?: "Judul lagu",
+            artist = c?.artist ?: "Nama artis",
             lines = lines,
             startMs = if (c != null) startMs() else 0L,
             durationMs = if (c != null) durationMs() else 20_000L,
             template = template,
             look = look,
+            crops = crops.toList(),
         )
     }
 
@@ -216,7 +294,7 @@ constructor(
             var audioOk = false
             try {
                 status = "Mengunduh lagu..."
-                val src = downloadAudio(c.item.id)
+                val src = downloadAudio(c.id)
                 progress = 0.12f
                 status = "Memotong audio..."
                 audioOk = LyricVideoEncoder.clipAudio(src, startMs() * 1000L, durationMs() * 1000L, clip)

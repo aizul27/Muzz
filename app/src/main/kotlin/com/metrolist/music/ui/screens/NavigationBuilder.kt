@@ -351,6 +351,9 @@ fun NavGraphBuilder.navigationBuilder(
         SettingsScreen(navController, latestVersionName)
     }
 
+    composable("settings/lyricvideo") {
+        com.metrolist.music.ui.screens.settings.LyricVideoStudio(navController)
+    }
     composable("settings/collage") {
         com.metrolist.music.ui.screens.settings.CollageStudio(navController)
     }

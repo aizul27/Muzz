@@ -109,7 +109,7 @@ object MeloflowCollage {
     }
 
     /** Blur 1..100: kecilkan bertahap lalu besarkan lagi dengan penghalusan. Ringan dan jalan di semua versi Android. */
-    private fun blurBitmap(
+    fun blurBitmap(
         src: Bitmap,
         amount: Int,
     ): Bitmap {

@@ -170,6 +170,13 @@ private fun MeloflowAmbientContent(onDismiss: () -> Unit) {
     val currentLine = lines.getOrNull(lineIndex)?.text?.ifBlank { "♪" } ?: ""
     val nextLine = lines.getOrNull(lineIndex + 1)?.text.orEmpty()
 
+    // latar kolase dari Studio Kolase (kalau dipakai)
+    val (collagePath, _) = com.metrolist.music.utils.rememberPreference(
+        com.metrolist.music.collage.AmbCollagePathKey,
+        defaultValue = "",
+    )
+    val collageFile = remember(collagePath) { collagePath.takeIf { it.isNotBlank() }?.let { java.io.File(it) }?.takeIf { it.exists() } }
+
     // animasi latar: pusat cahaya bergeser pelan, sampul "bernapas"
     val transition = rememberInfiniteTransition(label = "ambient")
     val drift by transition.animateFloat(
@@ -191,7 +198,7 @@ private fun MeloflowAmbientContent(onDismiss: () -> Unit) {
                 .fillMaxSize()
                 .background(Color.Black)
                 .drawBehind {
-                    drawRect(
+                    if (collageFile == null) drawRect(
                         Brush.radialGradient(
                             colors = listOf(colorA.copy(alpha = 0.95f), colorB, Color.Black),
                             center = Offset(size.width * (0.2f + 0.6f * drift), size.height * (0.25f + 0.3f * (1f - drift))),
@@ -201,6 +208,15 @@ private fun MeloflowAmbientContent(onDismiss: () -> Unit) {
                     drawRect(Color.Black.copy(alpha = 0.18f))
                 },
     ) {
+        if (collageFile != null) {
+            AsyncImage(
+                model = collageFile,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.22f)))
+        }
         if (landscape) {
             Row(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 36.dp, vertical = 20.dp),

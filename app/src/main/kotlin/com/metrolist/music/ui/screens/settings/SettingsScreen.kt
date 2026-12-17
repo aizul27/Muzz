@@ -175,10 +175,15 @@ fun SettingsScreen(
             getSheen,
         )
 
+        val showDiag = remember { androidx.compose.runtime.mutableStateOf(false) }
+        val diagTick = remember { androidx.compose.runtime.mutableStateOf(0) }
         GlassSection(
             sPlayer,
             listOf(
                 GlassItem(R.drawable.play, tPlayer) { navController.navigate("settings/player") },
+                GlassItem(R.drawable.history, "Diagnosa pemutaran", "Waktu tiap tahap saat lagu disiapkan") {
+                    showDiag.value = true
+                },
                 GlassItem(R.drawable.radio, tStream) { navController.navigate("settings/stream_sources") },
                 GlassItem(R.drawable.language, tContent) { navController.navigate("settings/content") },
                 GlassItem(R.drawable.translate, tAi) { navController.navigate("settings/ai") },
@@ -245,6 +250,23 @@ fun SettingsScreen(
                     .padding(12.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
+        if (showDiag.value) {
+            val rep = diagTick.value.let { com.metrolist.music.utils.MeloflowPlayTrace.report() }
+            AlertDialog(
+                onDismissRequest = { showDiag.value = false },
+                confirmButton = {
+                    TextButton(onClick = { showDiag.value = false }) { Text("Tutup") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { diagTick.value = diagTick.value + 1 }) { Text("Muat ulang") }
+                },
+                title = { Text("Diagnosa pemutaran") },
+                text = {
+                    Text(rep?.second ?: "Belum ada catatan. Putar satu lagu dulu, lalu buka lagi.")
+                },
+            )
+        }
+
         if (showLegal.value) {
             AlertDialog(
                 onDismissRequest = { showLegal.value = false },

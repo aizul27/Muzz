@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Buket Bunga Custom</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d0b10;color:#eee;font:14px system-ui,sans-serif;display:flex;flex-wrap:wrap;gap:20px;justify-content:center;padding:16px}
+#layar{touch-action:none;cursor:grab;height:calc(100vh - 32px);max-width:100%;aspect-ratio:9/16;background:#050505;border-radius:12px;object-fit:contain}
+aside{width:320px;max-width:100%;display:flex;flex-direction:column;gap:14px}
+h1{margin:0;font-size:20px}
+fieldset{border:1px solid #332c3d;border-radius:10px;padding:12px;margin:0;display:flex;flex-direction:column;gap:10px}
+legend{color:#c9b6e8;padding:0 6px}
+.baris{display:flex;flex-wrap:wrap;gap:8px}
+button{background:#211b2a;color:#eee;border:1px solid #463a57;border-radius:8px;padding:8px 12px;cursor:pointer}
+button.aktif{background:#8b5cf6;border-color:#c4b5fd}
+label{display:flex;justify-content:space-between;align-items:center;gap:10px}
+input[type=color]{width:48px;height:28px;border:0;background:none;padding:0}
+input[type=text],select{background:#17131d;color:#eee;border:1px solid #463a57;border-radius:6px;padding:6px;min-width:0;flex:1}
+input[type=range]{flex:1;min-width:0}
+input[type=file]{max-width:100%}
+#status{color:#a99cbc;min-height:1.2em}
+@media(max-width:700px){#layar{height:auto;width:100%}}
+#atur{display:none}
+body.embed{display:block;padding:0;overflow:hidden;height:100vh;height:100dvh}
+body.embed #layar{width:100%;height:100%;max-width:none;aspect-ratio:auto;border-radius:0;object-fit:contain}
+body.embed aside{display:none;position:fixed;inset:auto 0 0 0;width:auto;max-height:60%;overflow:auto;padding:14px;background:#0d0b10ee}
+body.embed.buka aside{display:flex}
+body.embed #atur{display:block;position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top,0px));z-index:2}
+</style>
+</head>
+<body>
+<canvas id="layar" width="1080" height="1920" aria-label="Buket. Seret untuk memutar."></canvas>
+<button id="atur">Atur buket</button>
+<aside>
+  <h1>Buket Bunga Custom</h1>
+  <fieldset><legend>Gerakkan</legend>
+    <div class="baris"><button id="m_putar" class="aktif">Putar 360°</button><button id="m_geser">Geser</button>
+      <button id="z_in" aria-label="Perbesar">Zoom +</button><button id="z_out" aria-label="Perkecil">Zoom −</button><button id="reset">Reset</button></div>
+    <label><span>Putar otomatis</span><input type="checkbox" id="auto" checked></label>
+    <small>HP: seret 1 jari, cubit 2 jari untuk zoom dan geser. Komputer: scroll untuk zoom, klik kanan atau Shift + seret untuk geser.</small>
+  </fieldset>
+  <fieldset><legend>Model buket</legend>
+    <label>Isi <select id="mode"><option value="bunga">Bunga</option><option value="foto">Foto saja</option><option value="campur">Bunga + foto</option></select></label>
+    <label>Tempat buket <select id="wadah"><option value="lipat">Kertas lipat + pita</option><option value="bulat">Kertas bulat</option><option value="keranjang">Keranjang</option></select></label>
+  </fieldset>
+  <fieldset><legend>Tema warna</legend>
+    <div class="baris" id="tema"></div>
+    <label>Bunga utama <input type="color" id="c_lily"></label>
+    <label>Mawar 1 <input type="color" id="c_rose1"></label>
+    <label>Mawar 2 <input type="color" id="c_rose2"></label>
+    <label>Kertas <input type="color" id="c_paper"></label>
+    <label>Pita <input type="color" id="c_ribbon"></label>
+    <label>Kupu-kupu <input type="color" id="c_wing"></label>
+    <label>Latar <input type="color" id="c_bg" value="#bcd6f5"></label>
+    <label><span>Latar gradasi</span><input type="checkbox" id="gradasi" checked></label>
+  </fieldset>
+  <fieldset><legend>Foto</legend>
+    <input type="file" id="foto" accept="image/*" multiple>
+    <b>Untuk "Foto saja" dan "Bunga + foto"</b>
+    <label>Bentuk potongan <select id="bentuk"><option value="oval">Oval</option><option value="bulat">Bulat</option><option value="hati">Hati</option><option value="asli">Asli (PNG transparan)</option></select></label>
+    <label>Hapus latar polos <input type="range" id="latarhapus" min="0" max="100" value="0"></label>
+    <label>Zoom wajah <input type="range" id="wajah" min="100" max="300" value="100"></label>
+    <label>Naik / turun <input type="range" id="naik" min="0" max="100" value="35"></label>
+    <label>Jumlah foto <input type="range" id="jumlah" min="1" max="14" value="12"></label>
+    <b>Untuk "Bunga"</b>
+    <label>Posisi <select id="posisi">
+      <option value="kartu">Kartu di buket</option>
+      <option value="atas">Bingkai di atas</option>
+      <option value="latar">Latar belakang</option>
+    </select></label>
+    <label>Ukuran <input type="range" id="ukuran" min="50" max="160" value="100"></label>
+    <button id="hapus">Hapus foto</button>
+  </fieldset>
+  <fieldset><legend>Hiasan</legend>
+    <label>Kupu-kupu <input type="range" id="kupu" min="0" max="6" value="3"></label>
+    <label>Lebah <input type="range" id="lebah" min="0" max="6" value="3"></label>
+    <label>Tulisan atas <input type="text" id="judul" maxlength="32" value="my favorite flower"></label>
+    <label>Tulisan bawah <input type="text" id="teks" maxlength="32" value="Untuk kamu"></label>
+  </fieldset>
+  <div class="baris">
+    <button id="jeda">Jeda</button><button id="ulang">Ulangi animasi</button>
+    <button id="png">Simpan gambar</button><button id="rekam">Rekam video 12 detik</button>
+  </div>
+  <div id="status" role="status"></div>
+</aside>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const cv = $("layar"), ctx = cv.getContext("2d");
+const W = 1080, H = 1920, CW = 7, CH = 8, COLS = Math.ceil(W / CW), ROWS = Math.ceil(H / CH);
+const TAU = Math.PI * 2, GOLD = Math.PI * (3 - Math.sqrt(5));
+
+/* ===== TEMA: tambah tema baru di sini ===== */
+const KEYS = ["lily", "rose1", "rose2", "paper", "ribbon", "wing"];
+const TEMA = {
+  Ungu:   ["#9b4dd6", "#b98ae8", "#6d35a8", "#d3b8ef", "#f3e8ff", "#b47cff"],
+  Pink:   ["#f0488f", "#f59ab4", "#f7dfc0", "#f6a8bd", "#ffece6", "#3aa0ff"],
+  Merah:  ["#d3122f", "#b50d28", "#e8445a", "#8c1c2c", "#f5d27a", "#ff5a4f"],
+  Kuning: ["#f7b500", "#ffd84a", "#fff0b0", "#f2d58a", "#fffaf0", "#ffb020"],
+  Putih:  ["#f4f1ea", "#ffffff", "#e8e0cf", "#c9c4bb", "#ffffff", "#dfeaff"],
+  Biru:   ["#2a5db0", "#7fa6e0", "#10408a", "#eef1f7", "#8fb4ea", "#3f8cff"],
+  Pastel: ["#efb3bb", "#f3c4cb", "#8670c4", "#dcd6d8", "#9799b3", "#a99bea"],
+  Senja:  ["#e2c34a", "#f08a2c", "#4d6384", "#b9c4d6", "#7d92b0", "#f0a030"],
+  Campur: ["#f0488f", "#d3122f", "#f7c325", "#d9c2f0", "#ffffff", "#35c8ff"]
+};
+const CAMPUR = ["#9b4dd6", "#f0488f", "#d3122f", "#f7c325", "#f4f1ea", "#2f6fe0"];
+let temaAktif = "Pink";
+
+/* ===== BENTUK 3D ===== */
+const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const cross = (a, b) => [a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]];
+const norm = a => { const l = Math.hypot(...a) || 1; return [a[0]/l, a[1]/l, a[2]/l]; };
+// jenis: 0 lily, 1 mawar, 2 daun, 3 kertas, 4 pita, 5 benang sari, 6 kepala sari
+const P = [];
+let wadahAktif = null;
+function titik(p, n, jenis, bunga, nada) {
+  P.push({p, n, jenis, bunga, nada, wadah: wadahAktif, mulai: Math.max(0, Math.min(1, (p[1] + 4.2) / 7)) * 2.6 + Math.random() * .5,
+          dari: [(Math.random() - .5) * 9, -5 + Math.random() * 2, (Math.random() - .5) * 9]});
+}
+function permukaan(f, ns, nv, jenis, bunga, warna) {
+  const e = .001;
+  for (let i = 0; i < ns; i++) for (let j = 0; j < nv; j++) {
+    const s = i / (ns - 1), v = j / (nv - 1) * 2 - 1, p = f(s, v);
+    const n = norm(cross(add(f(s + e, v), f(s - e, v), -1), add(f(s, v + e), f(s, v - e), -1)));
+    titik(p, n, jenis, bunga, warna(s, v));
+  }
+}
+function bingkai(a) {
+  const t = norm(cross(Math.abs(a[1]) > .9 ? [0,0,1] : [0,1,0], a));
+  return [t, cross(a, t)];
+}
+function lily(c, a, id) {
+  const [t, b] = bingkai(a);
+  for (let k = 0; k < 6; k++) {
+    const q = k * TAU / 6 + id, d = add([0,0,0], t, Math.cos(q)), dir = add(d, b, Math.sin(q));
+    const sisi = cross(a, dir), lebar = k % 2 ? .17 : .25;
+    permukaan((s, v) => {
+      const w = lebar * Math.pow(Math.max(0, Math.sin(Math.PI * (.06 + .94 * Math.min(1, Math.max(0, s))))), .8);
+      let p = add(c, dir, .95 * s);
+      p = add(p, a, .85 * s - .7 * s * s * s + .1 * v * v);
+      return add(p, sisi, v * w);
+    }, 34, 17, 0, id, (s, v) => {
+      let n = .35 + .55 * Math.abs(v) + .25 * s;
+      if (s < .55 && Math.abs(v) < .7 && Math.random() < .07) n = .02;
+      if (Math.abs(v) < .1) n -= .2;
+      return Math.max(0, Math.min(1, n));
+    });
+  }
+  for (let k = 0; k < 6; k++) {
+    const q = k * TAU / 6 + .5, ujung = add(add(add([0,0,0], t, Math.cos(q) * .3), b, Math.sin(q) * .3), a, .72);
+    for (let i = 0; i < 24; i++) titik(add(c, ujung, i / 23), a, 5, id, .7);
+    for (let i = 0; i < 22; i++) titik(add(add(c, ujung), [Math.random()-.5, Math.random()-.5, Math.random()-.5], .09), a, 6, id, .5);
+  }
+}
+function mawar(c, a, id) {
+  const [t, b] = bingkai(a);
+  for (let k = 0; k < 15; k++) {
+    const q = k / 14, sudut = k * GOLD, rentang = 1.3 - .5 * q, condong = .08 + 1.15 * q;
+    permukaan((s, v) => {
+      const th = sudut + v * rentang, R = .4 * (.9 + .25 * q), tepi = 1 - .18 * v * v;
+      const r = .03 + .1 * q + R * s * tepi * Math.sin(condong) * .8 + .09 * q * s * s * s;
+      const h = R * s * tepi * Math.cos(condong) - .06 * q * s * s * s;
+      return add(add(add(c, t, r * Math.cos(th)), b, r * Math.sin(th)), a, h);
+    }, 13, 9 + Math.round(q * 14), 1, id, s => .1 + .85 * s * s);
+  }
+}
+(function bangun() {
+  const pusat = [0, -.15, 0];
+  for (let i = 0; i < 30; i++) {
+    const y = 1 - (i + .5) / 30 * .9, r = Math.sqrt(1 - y * y), q = i * GOLD;
+    const a = norm([r * Math.cos(q), y, r * Math.sin(q)]);
+    const c = add(pusat, a, 1.75);
+    (i % 4 === 1 ? lily : mawar)(i % 4 === 1 ? add(c, a, .15) : c, a, i);
+  }
+  for (let k = 0; k < 18; k++) {            // daun
+    const q = k * TAU / 18 + .2, d = [Math.cos(q), 0, Math.sin(q)], s2 = cross([0,1,0], d);
+    permukaan((s, v) => add(add(add(pusat, d, 1.2 + 1.3 * s), [0,1,0], .25 + .5 * s - .4 * s * s + .08 * Math.abs(v)),
+      s2, v * .24 * Math.sin(Math.PI * Math.min(1, Math.max(0, s)))), 36, 14, 2, k, (s, v) => Math.abs(v) < .12 ? .85 : .2 + .5 * s);
+  }
+  const tali = () => {
+    permukaan((s, v) => { const q = v * Math.PI, r = .45 + .03 * Math.cos(s * 6);
+      return [r * Math.cos(q), -3.12 + .3 * s, r * Math.sin(q)]; }, 14, 90, 4, 0, s => .6 + .3 * s);
+    for (const muka of [1, -1]) for (const x of [-1, 1]) {
+      permukaan((s, v) => { const q = s * TAU;
+        return [x * 1.05 * Math.sin(q / 2), -2.98 + .42 * Math.sin(q) + v * .14, muka * (.56 + .25 * Math.sin(q / 2))]; }, 90, 11, 4, 0, (s, v) => .5 + .5 * Math.abs(v));
+      permukaan((s, v) => [x * (.1 + .75 * s) + v * .14, -3.02 - 1.35 * s, muka * (.56 + .5 * s)], 55, 11, 4, 0, s => .9 - .4 * s);
+    }
+  };
+  const bawah = () => permukaan((s, v) => {
+    const q = v * Math.PI, r = .34 + .6 * s * (1 + .14 * Math.sin(q * 8));
+    return [r * Math.cos(q), -3 - .95 * s, r * Math.sin(q)];
+  }, 30, 150, 3, 0, (s, v) => .45 + .25 * Math.sin(v * 25));
+
+  wadahAktif = "lipat";                       // kertas lipat berujung runcing
+  for (let k = 0; k < 8; k++) {
+    const tengah = k * TAU / 8 + .39, lapis = k % 2;
+    permukaan((s, v) => {
+      const q = tengah + v * (.58 - .06 * lapis), lancip = 1 - Math.abs(v);
+      const r = .36 + (1.95 + .12 * lapis + .35 * lancip * s) * Math.pow(Math.max(0, s), .9);
+      return [r * Math.cos(q), -3 + s * (2.9 + 1.15 * lancip + .25 * lapis), r * Math.sin(q)];
+    }, 110, 70, 3, 0, (s, v) => Math.abs(v) > .95 || s > .985 ? 1 : .72 + .18 * s + .12 * v * (lapis ? 1 : -1));
+  }
+  bawah(); tali();
+  for (let k = 0; k < 9; k++) {               // tangkai
+    const q = k * GOLD, r = .28 * Math.sqrt(k / 9);
+    permukaan((s, v) => { const a = v * Math.PI;
+      return [r * Math.cos(q) * (1 + 1.6 * s) + .06 * Math.cos(a), -3.7 - 1.15 * s, r * Math.sin(q) * (1 + 1.6 * s) + .06 * Math.sin(a)]; },
+      60, 14, 2, k, (s, v) => .55 + .25 * Math.sin(v * 3));
+  }
+
+  wadahAktif = "bulat";
+  permukaan((s, v) => {
+    const q = v * Math.PI, depan = Math.max(0, Math.sin(q));
+    const r = .34 + 2.05 * Math.pow(Math.max(0, s), .85) * (1 + .05 * Math.sin(q * 9) * s);
+    return [r * Math.cos(q), -3 + s * (3.35 + .35 * Math.abs(Math.sin(q * 3)) - .55 * depan * depan), r * Math.sin(q)];
+  }, 110, 340, 3, 0, (s, v) => s > .965 ? 1 : .3 + .35 * s + .2 * Math.sin(v * Math.PI * 14) * s);
+  bawah(); tali();
+
+  wadahAktif = "keranjang";
+  const anyam = (s, v) => ((s * 14 | 0) + ((v + 1) * 24 | 0)) % 2 ? .65 : .3;
+  permukaan((s, v) => { const q = v * Math.PI, r = 1.35 + .75 * s; return [r * Math.cos(q), -2.9 + 2.5 * s, r * Math.sin(q)]; }, 130, 330, 3, 0, anyam);
+  permukaan((s, v) => { const q = v * Math.PI, a = s * TAU, r = 2.12 + .13 * Math.cos(a);
+    return [r * Math.cos(q), -.4 + .13 * Math.sin(a), r * Math.sin(q)]; }, 16, 320, 4, 0, (s, v) => .5 + .3 * Math.sin(v * 60));
+  permukaan((s, v) => { const q = v * Math.PI, r = 1.35 * s; return [r * Math.cos(q), -2.9, r * Math.sin(q)]; }, 30, 200, 3, 0, () => .25);
+  permukaan((s, v) => { const a = s * Math.PI;
+    return [2.1 * Math.cos(a), -.4 + 3.3 * Math.sin(a), v * .12]; }, 220, 8, 4, 0, (s, v) => .5 + .3 * Math.sin(s * 90));
+  wadahAktif = null;
+})();
+
+/* ===== WARNA ===== */
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const campurWarna = (a, b, t) => [a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t, a[2] + (b[2]-a[2])*t];
+function ramp(h) {                     // gelap -> warna -> terang
+  const c = hex(h);
+  return Array.from({length: 32}, (_, i) => { const t = i / 31;
+    return t < .6 ? campurWarna(campurWarna(c, [20,0,25], .65), c, t / .6) : campurWarna(c, [255,250,250], (t - .6) / .4 * .8); });
+}
+let warna = [];
+function terapkanWarna() {
+  const g = {}; KEYS.forEach(k => g[k] = ramp($("c_" + k).value));
+  const acak = CAMPUR.map(ramp), mix = temaAktif === "Campur";
+  const daun = ramp("#4d8a3c"), sari = ramp("#dbe08a"), kepala = ramp("#b4561a");
+  warna = P.map(o => {
+    const r = o.jenis === 0 ? (mix ? acak[((o.bunga - 1) / 4 | 0) % 6] : g.lily)
+      : o.jenis === 1 ? (mix ? acak[o.bunga % 6] : (o.bunga % 3 ? g.rose1 : g.rose2))
+      : o.jenis === 2 ? daun : o.jenis === 3 ? g.paper : o.jenis === 4 ? g.ribbon : o.jenis === 5 ? sari : kepala;
+    return r[o.nada * 31 | 0];
+  });
+}
+function pilihTema(nama) {
+  temaAktif = nama;
+  KEYS.forEach((k, i) => $("c_" + k).value = TEMA[nama][i]);
+  for (const b of $("tema").children) b.classList.toggle("aktif", b.textContent === nama);
+  terapkanWarna();
+}
+for (const nama of Object.keys(TEMA)) {
+  const b = document.createElement("button"); b.textContent = nama; b.onclick = () => pilihTema(nama); $("tema").append(b);
+}
+KEYS.forEach(k => $("c_" + k).oninput = terapkanWarna);
+
+/* ===== HURUF ===== */
+const KATA = ["lily()", "rose{}", "leaf;", "wrap=", "bow()", "i;", "01", "\\/{}", "bzz~"];
+const glyph = {};
+{
+  const c = document.createElement("canvas"); c.width = CW; c.height = CH;
+  const g = c.getContext("2d", {willReadFrequently: true});
+  g.font = "bold 9px monospace"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#fff";
+  for (const ch of new Set(KATA.join(""))) {
+    g.clearRect(0, 0, CW, CH); g.fillText(ch, CW / 2, CH / 2 + .5);
+    const d = g.getImageData(0, 0, CW, CH).data;
+    glyph[ch] = Array.from({length: CW * CH}, (_, i) => d[i * 4 + 3] / 255);
+  }
+}
+const zbuf = new Float32Array(COLS * ROWS), sel = new Float32Array(COLS * ROWS * 3), jns = new Uint8Array(COLS * ROWS);
+const kanvasHuruf = document.createElement("canvas"); kanvasHuruf.width = W; kanvasHuruf.height = H;
+const hctx = kanvasHuruf.getContext("2d");
+const img = hctx.createImageData(W, H), px = new Uint32Array(img.data.buffer);
+
+const JARAK = 16, FOKUS = W / 6.4 * JARAK;
+const AWAL = {yaw: 0, miring: .32, zoom: 1, x: 0, y: 0};
+const kam = {...AWAL};
+let ct = 1, st = 0;
+function proyeksi(x, y, z) {
+  const y2 = y * ct - z * st, z2 = y * st + z * ct, k = FOKUS / (JARAK - z2) * kam.zoom;
+  return [W / 2 + kam.x + x * k, H * .49 + kam.y - (y2 + .35) * k, z2, k];
+}
+function tanam(x, y, z, r, g, b, jenis) {
+  const q = proyeksi(x, y, z), col = q[0] / CW | 0, row = q[1] / CH | 0;
+  const n = Math.min(4, Math.max(1, Math.ceil(kam.zoom * .85)));   // tebalkan titik saat diperbesar
+  for (let a = 0; a < n; a++) for (let d = 0; d < n; d++) {
+    const cc = col + a, rr = row + d;
+    if (cc < 0 || rr < 0 || cc >= COLS || rr >= ROWS) continue;
+    const i = rr * COLS + cc;
+    if (q[2] <= zbuf[i]) continue;
+    zbuf[i] = q[2]; jns[i] = jenis; sel[i*3] = r; sel[i*3+1] = g; sel[i*3+2] = b;
+  }
+}
+
+/* ===== KUPU-KUPU & LEBAH ===== */
+function terbang(t, i, lebah) {
+  const q = t * (lebah ? .75 : .45) * (i % 2 ? -1 : 1) + i * 2.4 + (lebah ? 1.2 : 0);
+  const r = (lebah ? 2.35 : 2.6) + .3 * Math.sin(t * 1.3 + i);
+  const goyang = lebah ? .16 : .05;
+  return [r * Math.cos(q) + goyang * Math.sin(t * 9 + i),
+          (lebah ? .5 : 1.5) + (i % 3) * .5 + .45 * Math.sin(t * (lebah ? 2.3 : 1.1) + i * 2) + goyang * Math.sin(t * 13),
+          r * Math.sin(q) + goyang * Math.cos(t * 11)];
+}
+function serangga(t, i, lebah) {
+  const p = terbang(t, i, lebah), n = terbang(t + .05, i, lebah);
+  const maju = norm([n[0]-p[0], (n[1]-p[1]) * .3, n[2]-p[2]]), kanan = norm(cross([0,1,.35], maju)), atas = cross(maju, kanan);
+  const besar = lebah ? 1.6 : 1;
+  const taruh = (x, y, z, c, j) => tanam(...[0,1,2].map(k => p[k] + (kanan[k]*x + atas[k]*y + maju[k]*z) * besar), ...c, j);
+  const kepak = lebah ? .5 + .6 * Math.sin(t * 47 + i) : .35 + .75 * Math.sin(t * 11 + i * 3);
+  const ck = Math.cos(kepak), sk = Math.sin(kepak);
+  if (lebah) {
+    for (let a = 0; a < 40; a++) for (let b = 0; b < 26; b++) {
+      const u = a / 39 * 2 - 1, q = b / 26 * TAU, r = .15 * Math.sqrt(1 - u * u * .9);
+      const belang = u < .35 && ((u + 1) * 3.6 | 0) % 2 || u > .65;
+      const terang = .65 + .35 * Math.sin(q);
+      taruh(r * Math.cos(q), r * Math.sin(q), u * .28, (belang ? [45,30,20] : [255,196,24]).map(v => v * terang), 8);
+    }
+    for (const s of [-1, 1]) for (let a = 0; a < 16; a++) for (let b = -6; b <= 6; b++) {
+      const u = a / 15, w = .1 * Math.sin(Math.PI * u) * b / 6, r = .06 + .34 * u;
+      taruh(s * r * ck, .1 + r * sk, w - .08 * u, [225,238,255], 8);
+    }
+  } else {
+    const dasar = hex($("c_wing").value);
+    for (const s of [-1, 1]) for (let a = 1; a <= 34; a++) for (let b = -20; b <= 26; b++) {
+      const x = a / 34, z = b / 24, sudut = Math.atan2(z, x);
+      const batas = sudut > -.1 ? .95 * Math.max(0, Math.cos((sudut - .6) * 1.5)) + .15 : .75 * Math.max(0, Math.cos((sudut + .75) * 1.5)) + .12;
+      const q = Math.hypot(x, z) / batas;
+      if (q > 1) continue;
+      const c = q > .82 ? (q > .9 && (a + b) % 5 === 0 ? [255,255,255] : [28,22,48]) : campurWarna([255,250,255], dasar, Math.min(1, q * 1.7));
+      taruh(s * x * .62 * ck, x * .62 * sk, z * .62, c, 7);
+    }
+    for (let a = 0; a < 40; a++) for (let b = -1; b <= 1; b++) taruh(b * .025, 0, a / 39 * .65 - .32, [110,85,75], 7);
+  }
+}
+
+/* ===== FOTO ===== */
+let foto = null, fotoSemua = [], stiker = [];
+function buatStiker(im) {
+  const bentuk = $("bentuk").value, zoom = $("wajah").value / 100, naik = $("naik").value / 100;
+  const rasio = bentuk === "asli" ? im.width / im.height : bentuk === "oval" ? .8 : 1;
+  let sw = Math.min(im.width, im.height * rasio) / zoom, sh = sw / rasio;
+  const c = document.createElement("canvas"); c.height = 600; c.width = Math.max(1, Math.round(600 * rasio));
+  const g = c.getContext("2d", {willReadFrequently: true}), w = c.width, h = c.height;
+  g.drawImage(im, (im.width - sw) / 2, (im.height - sh) * naik, sw, sh, 0, 0, w, h);
+  const batas = +$("latarhapus").value * 1.6;
+  if (batas > 0) {                    // hapus warna latar yang tersambung ke tepi atas, kiri, kanan
+    const d = g.getImageData(0, 0, w, h), a = d.data, sudah = new Uint8Array(w * h), antre = [];
+    const cek = (x, y, asal) => {
+      if (x < 0 || y < 0 || x >= w || y >= h || sudah[y * w + x]) return;
+      const i = (y * w + x) * 4;
+      if (Math.hypot(a[i] - asal[0], a[i+1] - asal[1], a[i+2] - asal[2]) > batas) return;
+      sudah[y * w + x] = 1; antre.push(x, y, asal);
+    };
+    const benih = (x, y) => { const i = (y * w + x) * 4; cek(x, y, [a[i], a[i+1], a[i+2]]); };
+    for (let x = 0; x < w; x += 4) benih(x, 0);
+    for (let y = 0; y < h * .7; y += 4) { benih(0, y); benih(w - 1, y); }
+    while (antre.length) {
+      const asal = antre.pop(), y = antre.pop(), x = antre.pop();
+      a[(y * w + x) * 4 + 3] = 0;
+      cek(x + 1, y, asal); cek(x - 1, y, asal); cek(x, y + 1, asal); cek(x, y - 1, asal);
+    }
+    g.putImageData(d, 0, 0);
+  }
+  if (bentuk !== "asli") {
+    g.globalCompositeOperation = "destination-in"; g.beginPath();
+    if (bentuk === "hati") {
+      g.moveTo(w / 2, h * .98);
+      g.bezierCurveTo(-w * .28, h * .52, w * .08, -h * .2, w / 2, h * .2);
+      g.bezierCurveTo(w * .92, -h * .2, w * 1.28, h * .52, w / 2, h * .98);
+    } else g.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, TAU);
+    g.fill();
+  }
+  return c;
+}
+const olah = () => { stiker = fotoSemua.map(buatStiker); };
+["bentuk", "latarhapus", "wajah", "naik"].forEach(id => $(id).onchange = olah);
+$("foto").onchange = async e => {
+  const hasil = await Promise.all([...e.target.files].slice(0, 14).map(f => new Promise(ok => {
+    const url = URL.createObjectURL(f), im = new Image();
+    im.onload = () => { URL.revokeObjectURL(url); ok(im); };
+    im.onerror = () => ok(null);
+    im.src = url;
+  })));
+  fotoSemua = hasil.filter(Boolean); foto = fotoSemua[0] || null; olah();
+  if (foto && $("mode").value === "bunga") $("mode").value = "foto";
+  $("status").textContent = foto ? fotoSemua.length + " foto ditambahkan." : "Foto tidak bisa dibaca. Coba file JPG atau PNG.";
+};
+$("hapus").onclick = () => { foto = null; fotoSemua = []; stiker = []; $("foto").value = ""; };
+function tutupi(x, y, w, h) {
+  const s = Math.max(w / foto.width, h / foto.height), sw = w / s, sh = h / s;
+  ctx.drawImage(foto, (foto.width - sw) / 2, (foto.height - sh) / 2, sw, sh, x, y, w, h);
+}
+function bingkaiFoto(cx, cy, w, miring) {
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(miring);
+  const h = w * 1.2;
+  ctx.shadowColor = "#000a"; ctx.shadowBlur = 30; ctx.fillStyle = "#fffaf4"; ctx.fillRect(-w/2 - 18, -h/2 - 18, w + 36, h + 70);
+  ctx.shadowBlur = 0; tutupi(-w/2, -h/2, w, h); ctx.restore();
+}
+// posisi foto di buket: [x, y, z, tinggi]
+const TEMPAT = [[0, .75, 1.55, 2.3], [0, 2.7, 0, 1.7]];
+for (let k = 0; k < 6; k++) { const q = k * TAU / 6 + .55; TEMPAT.push([1.3 * Math.sin(q), 1.6, 1.3 * Math.cos(q), 1.8]); }
+for (let k = 0; k < 6; k++) { const q = k * TAU / 6 + 1.07; TEMPAT.push([1.75 * Math.sin(q), .5, 1.75 * Math.cos(q), 1.65]); }
+function gambarStiker(c, s) {
+  if (!stiker.length) return;
+  TEMPAT.slice(0, +$("jumlah").value).map((o, i) => {
+    const x = o[0] * c + o[2] * s, z = o[2] * c - o[0] * s;
+    return {q: proyeksi(x, o[1], z), t: o[3], im: stiker[i % stiker.length]};
+  }).sort((a, b) => a.q[2] - b.q[2]).forEach(o => {
+    const h = o.t * o.q[3], w = h * o.im.width / o.im.height;
+    ctx.drawImage(o.im, o.q[0] - w / 2, o.q[1] - h / 2, w, h);
+  });
+}
+
+/* ===== ANIMASI ===== */
+let waktu = 0, lalu = null, jeda = false;
+function cetakHuruf() {
+  px.fill(0);
+  for (let row = 0; row < ROWS; row++) for (let col = 0; col < COLS; col++) {
+    const i = row * COLS + col; if (zbuf[i] <= -1e9) continue;
+    const kata = KATA[jns[i]], g = glyph[kata[(col + row * 3) % kata.length]];
+    const r = sel[i*3], gr = sel[i*3+1], b = sel[i*3+2];
+    for (let y = 0; y < CH; y++) { const yy = row * CH + y; if (yy >= H) break;
+      for (let x = 0; x < CW; x++) { const xx = col * CW + x; if (xx >= W) break;
+        const k = .72 + .55 * g[y * CW + x];
+        px[yy * W + xx] = 0xff000000 | Math.min(255, b*k) << 16 | Math.min(255, gr*k) << 8 | Math.min(255, r*k);
+      }
+    }
+  }
+  hctx.putImageData(img, 0, 0); ctx.drawImage(kanvasHuruf, 0, 0);
+}
+function lapisan(t, c, s, depan) {
+  zbuf.fill(-1e9);
+  const mode = $("mode").value, wadah = $("wadah").value, pisah = mode !== "bunga" && stiker.length > 0;
+  for (let i = 0; i < P.length; i++) {
+    const o = P[i], umur = (t - o.mulai) / 1.1;
+    if (umur <= 0 || (o.wadah && o.wadah !== wadah)) continue;
+    const isiBunga = !o.wadah && o.jenis !== 2;
+    if (mode === "foto" && isiBunga) continue;
+    const [x0, y0, z0] = o.p, x = x0 * c + z0 * s, z = z0 * c - x0 * s;
+    // bagian depan tempat buket digambar di atas foto
+    if (pisah && depan !== (o.wadah !== null && z > .15 && y0 < .4)) continue;
+    const nx = o.n[0] * c + o.n[2] * s, nz = o.n[2] * c - o.n[0] * s;
+    const lampu = Math.abs(nx * -.45 + o.n[1] * .65 + nz * .6), terang = o.jenis === 3 ? .82 + .26 * lampu : .55 + .5 * lampu;
+    const w = warna[i];
+    if (umur >= 1) tanam(x, y0, z, w[0]*terang, w[1]*terang, w[2]*terang, o.jenis);
+    else if (i % 4 === 0) { const e = umur * umur * (3 - 2 * umur), d = o.dari;
+      tanam(d[0] + (x - d[0]) * e, d[1] + (y0 - d[1]) * e, d[2] + (z - d[2]) * e, w[0], w[1], w[2], o.jenis); }
+  }
+  if (depan || !pisah) {
+    for (let i = 0; i < +$("kupu").value; i++) serangga(t, i, false);
+    for (let i = 0; i < +$("lebah").value; i++) serangga(t, i, true);
+  }
+  cetakHuruf();
+}
+function gambar(t) {
+  const yaw = kam.yaw, c = Math.cos(yaw), s = Math.sin(yaw), mode = $("mode").value;
+  ct = Math.cos(kam.miring); st = Math.sin(kam.miring);
+  const bg = $("c_bg").value;
+  if ($("gradasi").checked) {
+    const g = ctx.createRadialGradient(W / 2, H * .45, 100, W / 2, H * .45, H * .65);
+    g.addColorStop(0, bg);
+    const [r, gr, b] = hex(bg); g.addColorStop(1, `rgb(${campurWarna([r,gr,b], [255,255,255], .75).map(Math.round)})`);
+    ctx.fillStyle = g;
+  } else ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+  const posisi = $("posisi").value, skala = $("ukuran").value / 100, bunga = mode === "bunga";
+  if (foto && bunga && posisi === "latar") {
+    ctx.globalAlpha = .45; const w = W * skala, h = H * skala; tutupi((W - w) / 2, (H - h) / 2, w, h); ctx.globalAlpha = 1;
+  }
+  lapisan(t, c, s, false);
+  if (!bunga && stiker.length) { gambarStiker(c, s); lapisan(t, c, s, true); }
+  if (foto && bunga && posisi === "atas") bingkaiFoto(W / 2, 320, 330 * skala, Math.sin(t * .8) * .03);
+  if (foto && bunga && posisi === "kartu") bingkaiFoto(W * .73, H * .68, 270 * skala, .12 + Math.sin(t * 1.1) * .025);
+  ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "italic 66px Georgia, serif";
+  ctx.lineWidth = 8; ctx.strokeStyle = "#0009"; ctx.lineJoin = "round";
+  for (const [id, y] of [["judul", 140], ["teks", H - 110]]) { ctx.strokeText($(id).value, W / 2, y, W - 80); ctx.fillText($(id).value, W / 2, y, W - 80); }
+  if (mode === "foto" && !stiker.length) ctx.fillText("Tambahkan foto dulu", W / 2, H * .35);
+}
+
+/* ===== GESER, ZOOM, PUTAR ===== */
+let alat = "putar";
+const jari = new Map();
+const skalaLayar = () => { const r = cv.getBoundingClientRect(); return 1 / Math.min(r.width / W, r.height / H); };
+const zoomKe = f => { kam.zoom = Math.min(4, Math.max(.5, kam.zoom * f)); };
+cv.oncontextmenu = e => e.preventDefault();
+cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); jari.set(e.pointerId, {x: e.clientX, y: e.clientY, kanan: e.button === 2}); };
+cv.onpointerup = cv.onpointercancel = e => jari.delete(e.pointerId);
+cv.onpointermove = e => {
+  const lama = jari.get(e.pointerId); if (!lama) return;
+  const k = skalaLayar(), dx = e.clientX - lama.x, dy = e.clientY - lama.y;
+  if (jari.size === 2) {
+    const lain = [...jari].find(([id]) => id !== e.pointerId)[1];
+    const dulu = Math.hypot(lama.x - lain.x, lama.y - lain.y), kini = Math.hypot(e.clientX - lain.x, e.clientY - lain.y);
+    if (dulu > 0) zoomKe(kini / dulu);
+    kam.x += dx * k / 2; kam.y += dy * k / 2;
+  } else if (alat === "geser" || lama.kanan || e.shiftKey) { kam.x += dx * k; kam.y += dy * k; }
+  else { kam.yaw += dx * .011; kam.miring = Math.min(1.35, Math.max(-.35, kam.miring + dy * .006)); }
+  lama.x = e.clientX; lama.y = e.clientY;
+};
+cv.addEventListener("wheel", e => { e.preventDefault(); zoomKe(Math.exp(-e.deltaY * .0012)); }, {passive: false});
+const pilihAlat = a => { alat = a; $("m_putar").classList.toggle("aktif", a === "putar"); $("m_geser").classList.toggle("aktif", a === "geser"); };
+$("m_putar").onclick = () => pilihAlat("putar"); $("m_geser").onclick = () => pilihAlat("geser");
+$("z_in").onclick = () => zoomKe(1.25); $("z_out").onclick = () => zoomKe(.8);
+$("reset").onclick = () => Object.assign(kam, AWAL);
+
+function putar(ms) {
+  if (lalu !== null && !jeda) { const d = Math.min(.1, (ms - lalu) / 1000); waktu += d;
+    if ($("auto").checked && !jari.size) kam.yaw += d * .42; }
+  lalu = ms; gambar(waktu); requestAnimationFrame(putar);
+}
+
+/* ===== TOMBOL ===== */
+$("jeda").onclick = () => { jeda = !jeda; $("jeda").textContent = jeda ? "Lanjut" : "Jeda"; };
+$("ulang").onclick = () => { waktu = 0; };
+function unduh(blob, nama) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nama; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+$("png").onclick = () => cv.toBlob(b => unduh(b, "buket.png"));
+$("rekam").onclick = () => {
+  if (!window.MediaRecorder || !cv.captureStream) { $("status").textContent = "Browser ini tidak bisa merekam. Coba Chrome atau Edge."; return; }
+  const tipe = ["video/mp4", "video/webm"].find(x => MediaRecorder.isTypeSupported(x));
+  const rec = new MediaRecorder(cv.captureStream(30), {mimeType: tipe, videoBitsPerSecond: 12e6}), isi = [];
+  rec.ondataavailable = e => isi.push(e.data);
+  rec.onstop = () => { unduh(new Blob(isi, {type: tipe}), "buket." + (tipe.includes("mp4") ? "mp4" : "webm"));
+    $("rekam").disabled = false; $("status").textContent = "Video tersimpan."; };
+  waktu = 0; jeda = false; $("jeda").textContent = "Jeda";
+  $("rekam").disabled = true; $("status").textContent = "Merekam… biarkan halaman tetap terbuka.";
+  rec.start(); setTimeout(() => rec.stop(), 12000);
+};
+pilihTema("Biru");
+
+/* ===== SAMBUNGAN KE APLIKASI (MeloFlow) ===== */
+const modeTanam = aktif => document.body.classList.toggle("embed", aktif);
+$("atur").onclick = () => document.body.classList.toggle("buka");
+window.setBuket = async function (o = {}) {
+  if ("embed" in o) modeTanam(!!o.embed);
+  if (o.tema && TEMA[o.tema]) pilihTema(o.tema);
+  for (const k of ["mode", "wadah", "judul", "teks", "kupu", "lebah"]) if (k in o) $(k).value = o[k];
+  if (Array.isArray(o.foto)) {
+    const hasil = await Promise.all(o.foto.slice(0, 14).map(src => new Promise(ok => {
+      const im = new Image(); im.crossOrigin = "anonymous";
+      im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src;
+    })));
+    fotoSemua = hasil.filter(Boolean); foto = fotoSemua[0] || null; olah();
+  }
+  if ("jalan" in o) { jeda = !o.jalan; $("jeda").textContent = jeda ? "Lanjut" : "Jeda"; }
+};
+addEventListener("message", e => { if (e.source === parent && e.data && e.data.buket) setBuket(e.data.buket); });
+if (location.hash === "#embed") modeTanam(true);
+requestAnimationFrame(putar);
+</script>
+</body>
+</html>

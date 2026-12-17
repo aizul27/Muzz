@@ -354,6 +354,9 @@ fun NavGraphBuilder.navigationBuilder(
     composable("settings/lyricvideo") {
         com.metrolist.music.ui.screens.settings.LyricVideoStudio(navController)
     }
+    composable("settings/buket") {
+        com.metrolist.music.ui.player.MeloflowBuketScreen(navController)
+    }
     composable("settings/collage") {
         com.metrolist.music.ui.screens.settings.CollageStudio(navController)
     }

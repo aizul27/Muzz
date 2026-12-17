@@ -168,6 +168,9 @@ fun SettingsScreen(
                 GlassItem(R.drawable.lyrics, "Poster Lirik", "Video foto + lagu + lirik berjalan") {
                     navController.navigate("settings/lyricvideo")
                 },
+                GlassItem(R.drawable.favorite, "Buket", "Buket bunga 3D yang ikut lagu") {
+                    navController.navigate("settings/buket")
+                },
             ),
             getSheen,
         )

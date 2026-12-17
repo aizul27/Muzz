@@ -84,8 +84,6 @@ fun MuzzArtwork(
     var discMode by rememberPreference(MuzzDiscModeKey, false)
     var ambientOn by remember { mutableStateOf(false) }
     if (ambientOn && isCurrent) MeloflowAmbientDialog(onDismiss = { ambientOn = false })
-    var buketOn by remember { mutableStateOf(false) }
-    if (buketOn && isCurrent) MeloflowBuketDialog(onDismiss = { buketOn = false })
     var videoOn by rememberPreference(MeloflowVideoOnKey, false)
     val videoPc = LocalPlayerConnection.current
     val videoMeta = videoPc?.mediaMetadata?.collectAsState()?.value
@@ -134,19 +132,6 @@ fun MuzzArtwork(
             contentAlignment = Alignment.Center,
         ) {
             Text("AMB", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        }
-        if (!videoActive && isCurrent) Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 8.dp, top = 120.dp)
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.55f))
-                .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape)
-                .clickable(onClickLabel = "Buka Buket") { buketOn = true },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("Buket", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

@@ -50,25 +50,20 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.R
 import org.json.JSONObject
+
+/** Layar Buket dari Pengaturan. Tombol kembali atau tombol back menutupnya; musik tetap berputar. */
+@Composable
+fun MeloflowBuketScreen(navController: androidx.navigation.NavController) {
+    BuketContent(onDismiss = { navController.navigateUp() })
+}
 
 /**
  * Halaman Buket: buket.html (aset lokal) tampil layar penuh di WebView. Musik tetap berputar.
  * Foto dipilih dari perangkat dan tidak diunggah ke mana pun.
  */
-@Composable
-internal fun MeloflowBuketDialog(onDismiss: () -> Unit) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        BuketContent(onDismiss)
-    }
-}
 
 // JSONObject.quote menghasilkan teks JavaScript yang aman, jadi judul lagu tidak bisa menyisipkan kode.
 private fun js(s: String) = JSONObject.quote(s)
@@ -91,6 +86,7 @@ private fun BuketContent(onDismiss: () -> Unit) {
     val isPlaying by pc.isPlaying.collectAsState()
     var web by remember { mutableStateOf<WebView?>(null) }
     var loaded by remember { mutableStateOf(false) }
+    var diag by remember { mutableStateOf("") }
     var chooser by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
 
     val picker =
@@ -121,6 +117,19 @@ private fun BuketContent(onDismiss: () -> Unit) {
     // dijeda / diputar
     LaunchedEffect(loaded, isPlaying) {
         if (loaded) web?.evaluateJavascript("setBuket({jalan:$isPlaying})", null)
+    }
+
+    // diagnosa: kalau animasi tidak jalan, tampilkan sebabnya di layar
+    LaunchedEffect(loaded) {
+        if (loaded) {
+            kotlinx.coroutines.delay(4000)
+            web?.evaluateJavascript(
+                "(function(){try{return 'waktu='+waktu.toFixed(1)+' titik='+P.length}catch(e){return 'cek gagal: '+e.message}})()",
+            ) { r ->
+                val t = r.trim('"')
+                if (diag.isEmpty() && (t.startsWith("waktu=0.0") || t.startsWith("cek gagal"))) diag = "Animasi tidak berjalan ($t)"
+            }
+        }
     }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -156,6 +165,13 @@ private fun BuketContent(onDismiss: () -> Unit) {
                         }
                     webChromeClient =
                         object : WebChromeClient() {
+                            override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
+                                if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR && diag.isEmpty()) {
+                                    diag = "${m.message()} (baris ${m.lineNumber()})"
+                                }
+                                return true
+                            }
+
                             override fun onShowFileChooser(
                                 w: WebView,
                                 cb: ValueCallback<Array<Uri>>,
@@ -172,6 +188,18 @@ private fun BuketContent(onDismiss: () -> Unit) {
                 }
             },
         )
+        if (diag.isNotEmpty()) {
+            androidx.compose.material3.Text(
+                text = "Masalah di halaman Buket: $diag",
+                color = Color.White,
+                modifier =
+                    Modifier
+                        .align(Alignment.Center)
+                        .padding(24.dp)
+                        .background(Color(0xCC000000))
+                        .padding(12.dp),
+            )
+        }
         Box(
             modifier =
                 Modifier

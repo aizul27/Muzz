@@ -20,6 +20,9 @@
 -keepclassmembers class com.metrolist.music.utils.potoken.PoTokenWebView {
     @android.webkit.JavascriptInterface public *;
 }
+-keepclassmembers class com.metrolist.music.ui.player.BuketBridge {
+    @android.webkit.JavascriptInterface public *;
+}
 
 # Keep streaming utility classes
 -keep class com.metrolist.music.utils.cipher.** { *; }

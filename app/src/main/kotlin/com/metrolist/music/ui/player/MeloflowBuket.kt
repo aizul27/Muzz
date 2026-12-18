@@ -115,6 +115,11 @@ private fun BuketContent(onDismiss: () -> Unit) {
             )
         }
     }
+    // font pilihan
+    val fontKey = com.metrolist.music.utils.rememberMeloFontKey()
+    LaunchedEffect(loaded, fontKey) {
+        if (loaded) web?.evaluateJavascript("setBuket({huruf:${js(fontKey)}})", null)
+    }
     // dijeda / diputar
     LaunchedEffect(loaded, isPlaying) {
         if (loaded) web?.evaluateJavascript("setBuket({jalan:$isPlaying})", null)

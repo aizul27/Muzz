@@ -122,20 +122,20 @@ class LyricFrameRenderer(
         TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = 54f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            typeface = com.metrolist.music.utils.MeloflowFonts.pick(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD))
         }
     private val cinemaPaint =
         TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = 44f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+            typeface = com.metrolist.music.utils.MeloflowFonts.pick(Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL))
             setShadowLayer(8f, 0f, 3f, 0xCC000000.toInt())
         }
     private val serifPaint =
         TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = 62f
-            typeface = Typeface.create(Typeface.SERIF, Typeface.ITALIC)
+            typeface = com.metrolist.music.utils.MeloflowFonts.pick(Typeface.create(Typeface.SERIF, Typeface.ITALIC))
             setShadowLayer(18f, 0f, 0f, 0x88FFFFFF.toInt())
         }
     private val smallPaint =
@@ -356,11 +356,11 @@ class LyricFrameRenderer(
             canvas.restore()
         }
         val tx = if (cover != null) cx + size + 22f else cx
-        smallPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        smallPaint.typeface = com.metrolist.music.utils.MeloflowFonts.pick(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD))
         smallPaint.textSize = 32f
         smallPaint.alpha = 255
         canvas.drawText(ellipsize(title, smallPaint, DW - tx - 48f), tx, cy + 48f, smallPaint)
-        smallPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        smallPaint.typeface = com.metrolist.music.utils.MeloflowFonts.pick(Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL))
         smallPaint.textSize = 26f
         smallPaint.alpha = 190
         canvas.drawText(ellipsize(artist, smallPaint, DW - tx - 48f), tx, cy + 88f, smallPaint)
@@ -411,7 +411,7 @@ class LyricFrameRenderer(
         canvas.drawRect(0f, DH - bar, DW, DH, smallPaint)
         smallPaint.color = Color.WHITE
         // judul kecil di bar atas
-        smallPaint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        smallPaint.typeface = com.metrolist.music.utils.MeloflowFonts.pick(Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL))
         smallPaint.textSize = 24f
         smallPaint.letterSpacing = 0.25f
         smallPaint.textAlign = Paint.Align.CENTER
@@ -469,7 +469,7 @@ class LyricFrameRenderer(
             canvas.restore()
             serifPaint.alpha = 255
         }
-        smallPaint.typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+        smallPaint.typeface = com.metrolist.music.utils.MeloflowFonts.pick(Typeface.create(Typeface.SERIF, Typeface.NORMAL))
         smallPaint.textSize = 28f
         smallPaint.letterSpacing = 0.18f
         smallPaint.textAlign = Paint.Align.CENTER

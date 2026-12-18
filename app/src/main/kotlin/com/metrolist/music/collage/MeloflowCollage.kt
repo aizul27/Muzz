@@ -189,7 +189,7 @@ object MeloflowCollage {
             color = Color.WHITE
             this.alpha = alpha
             textSize = size
-            typeface = Typeface.create(Typeface.SANS_SERIF, if (bold) Typeface.BOLD else Typeface.NORMAL)
+            typeface = com.metrolist.music.utils.MeloflowFonts.pick(Typeface.create(Typeface.SANS_SERIF, if (bold) Typeface.BOLD else Typeface.NORMAL))
             textAlign = Paint.Align.CENTER
             setShadowLayer(size * 0.2f, 0f, size * 0.06f, 0x99000000.toInt())
         }
@@ -262,7 +262,7 @@ object MeloflowCollage {
         val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = w * 0.05f
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            typeface = com.metrolist.music.utils.MeloflowFonts.pick(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD))
         }
         fun fit(s: String, p: Paint): String {
             var t = s
@@ -270,7 +270,7 @@ object MeloflowCollage {
             return if (t.length < s.length) "$t..." else t
         }
         c.drawText(fit(title, tp), tx, cr.top + cs * 0.45f, tp)
-        tp.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        tp.typeface = com.metrolist.music.utils.MeloflowFonts.pick(Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL))
         tp.textSize = w * 0.037f
         tp.alpha = 190
         c.drawText(fit(artist, tp), tx, cr.top + cs * 0.88f, tp)
@@ -444,12 +444,12 @@ object MeloflowCollage {
         if (showClock) {
             val date = SimpleDateFormat("EEEE, d MMM", Locale("id", "ID")).format(now)
             val time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
-            c.drawText(date, w / 2f, h * 0.17f, paint(w * 0.06f, Typeface.create(Typeface.SERIF, Typeface.NORMAL)))
-            c.drawText(time, w / 2f, h * 0.27f, paint(w * 0.27f, Typeface.create(Typeface.SERIF, Typeface.BOLD)))
+            c.drawText(date, w / 2f, h * 0.17f, paint(w * 0.06f, com.metrolist.music.utils.MeloflowFonts.pick(Typeface.create(Typeface.SERIF, Typeface.NORMAL))))
+            c.drawText(time, w / 2f, h * 0.27f, paint(w * 0.27f, com.metrolist.music.utils.MeloflowFonts.pick(Typeface.create(Typeface.SERIF, Typeface.BOLD))))
         }
         if (name.isNotBlank()) {
             val y = if (showClock) h * 0.33f else h * 0.28f
-            c.drawText(name.trim(), w / 2f, y, paint(w * 0.11f, Typeface.create(Typeface.SERIF, Typeface.ITALIC)))
+            c.drawText(name.trim(), w / 2f, y, paint(w * 0.11f, com.metrolist.music.utils.MeloflowFonts.pick(Typeface.create(Typeface.SERIF, Typeface.ITALIC))))
         }
     }
 

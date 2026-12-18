@@ -404,6 +404,26 @@
             </intent-filter>
         </service>
 
+
+        <!-- Meloflow Kartu: widget buatan sendiri dari playlist -->
+        <activity
+            android:name=".widgetstudio.WidgetStudioActivity"
+            android:exported="false"
+            android:label="Buat widget"
+            android:theme="@style/Theme.Metrolist" />
+
+        <receiver
+            android:name=".widget.MeloCardWidgetReceiver"
+            android:exported="true"
+            android:label="Meloflow Kartu">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/melocard_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

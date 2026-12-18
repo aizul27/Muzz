@@ -118,6 +118,87 @@ private fun hitLayer(layers: List<Layer>, x: Float, y: Float): Int? {
     return null
 }
 
+@Composable
+private fun CardPreview(
+    base: Bitmap?,
+    layers: androidx.compose.runtime.snapshots.SnapshotStateList<Layer>,
+    selectedLayer: Int,
+    highlighted: Boolean,
+    onTouch: () -> Unit,
+    onSelectLayer: (Int) -> Unit,
+) {
+    val outlineP = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 4f
+            color = AColor.WHITE
+            pathEffect = android.graphics.DashPathEffect(floatArrayOf(14f, 10f), 0f)
+        }
+    }
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .aspectRatio(MeloCardRenderer.W / MeloCardRenderer.H.toFloat())
+            .background(
+                if (highlighted) androidx.compose.ui.graphics.Color(0xFF33334A) else androidx.compose.ui.graphics.Color(0xFF222222),
+                RoundedCornerShape(24.dp),
+            )
+            .pointerInput(layers) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    onTouch()
+                    val k = size.width / MeloCardRenderer.W.toFloat()
+                    val hit = hitLayer(layers, down.position.x / k, down.position.y / k)
+                    if (hit == null) {
+                        onSelectLayer(-1)
+                        return@awaitEachGesture
+                    }
+                    val layerId = layers[hit].id
+                    onSelectLayer(layerId)
+                    down.consume()
+                    do {
+                        val ev = awaitPointerEvent()
+                        val zoom = ev.calculateZoom()
+                        val pan = ev.calculatePan()
+                        val rot = ev.calculateRotation()
+                        val idx = layers.indexOfFirst { it.id == layerId }
+                        if (idx >= 0) {
+                            val l = layers[idx]
+                            layers[idx] =
+                                l.copy(
+                                    cx = l.cx + pan.x / k,
+                                    cy = l.cy + pan.y / k,
+                                    size = (l.size * zoom).coerceIn(40f, 900f),
+                                    rot = l.rot + rot,
+                                )
+                        }
+                        ev.changes.forEach { it.consume() }
+                    } while (ev.changes.any { it.pressed })
+                }
+            },
+    ) {
+        val k = size.width / MeloCardRenderer.W.toFloat()
+        drawIntoCanvas { cv ->
+            val n: AndroidCanvas = cv.nativeCanvas
+            n.save()
+            n.scale(k, k)
+            base?.let { n.drawBitmap(it, 0f, 0f, null) }
+            layers.forEach { MeloCardRenderer.drawLayer(n, it) }
+            layers.firstOrNull { it.id == selectedLayer }?.let { l ->
+                val bw = l.bmp.width
+                val bh = l.bmp.height
+                val sc = l.size / max(bw, bh)
+                n.save()
+                n.translate(l.cx, l.cy)
+                n.rotate(l.rot)
+                n.drawRect(-bw * sc / 2f, -bh * sc / 2f, bw * sc / 2f, bh * sc / 2f, outlineP)
+                n.restore()
+            }
+            n.restore()
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WidgetStudio(
@@ -133,7 +214,7 @@ private fun WidgetStudio(
     val covers = remember { mutableStateMapOf<String, Bitmap?>() }
     var coverTick by remember { mutableIntStateOf(0) }
     var blur by remember { mutableStateOf(40f) }
-    var base by remember { mutableStateOf<Bitmap?>(null) }
+    val bases = remember { mutableStateMapOf<String, Bitmap>() }
     val layersMap =
         remember {
             mutableStateMapOf<String, androidx.compose.runtime.snapshots.SnapshotStateList<Layer>>().also { m ->
@@ -169,18 +250,15 @@ private fun WidgetStudio(
         }
     }
 
-    // gambar ulang kartu dasar
-    LaunchedEffect(current, coverTick, blur, fontKey) {
-        val id = current
-        val song = songs.firstOrNull { it.id == id }
-        base =
-            if (song == null) {
-                null
-            } else {
+    // gambar ulang kartu dasar untuk semua lagu terpilih
+    LaunchedEffect(selected.toList(), coverTick, blur, fontKey) {
+        selected.toList().forEach { id ->
+            val song = songs.firstOrNull { it.id == id } ?: return@forEach
+            bases[id] =
                 withContext(Dispatchers.Default) {
-                    MeloCardRenderer.renderBase(ctx, MeloCardRenderer.SongArt(song.title, song.artist, covers[song.id]), blur.toInt())
+                    MeloCardRenderer.renderBase(ctx, MeloCardRenderer.SongArt(song.title, song.artist, covers[id]), blur.toInt())
                 }
-            }
+        }
     }
 
     // gambar akhir satu kartu (kartu + elemen hiasannya)
@@ -199,19 +277,19 @@ private fun WidgetStudio(
 
     val photoPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-            if (uri != null) {
+            if (uri != null && current != null) {
                 scope.launch {
                     busy = true
                     val src = withContext(Dispatchers.IO) { MeloflowCollage.decode(ctx, uri, 1100) }
                     if (src == null) {
                         Toast.makeText(ctx, "Foto tidak bisa dibaca", Toast.LENGTH_SHORT).show()
                     } else {
-                        val cut = MeloBgRemover.cutout(src)
-                        if (cut == null) {
-                            Toast.makeText(ctx, "Pemotong latar gagal, foto dipakai apa adanya", Toast.LENGTH_LONG).show()
+                        val res = MeloBgRemover.cutout(src)
+                        if (res.bmp == null) {
+                            Toast.makeText(ctx, "Hapus latar gagal (${res.error}). Foto dipakai apa adanya.", Toast.LENGTH_LONG).show()
                             addLayer(src, 420f)
                         } else {
-                            addLayer(cut, 420f)
+                            addLayer(res.bmp, 420f)
                         }
                     }
                     busy = false
@@ -220,7 +298,7 @@ private fun WidgetStudio(
         }
     val stickerPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-            if (uri != null) {
+            if (uri != null && current != null) {
                 scope.launch {
                     val b = withContext(Dispatchers.IO) { MeloflowCollage.decode(ctx, uri, 700) }
                     if (b != null) addLayer(b, 200f) else Toast.makeText(ctx, "Gambar tidak bisa dibaca", Toast.LENGTH_SHORT).show()
@@ -284,9 +362,12 @@ private fun WidgetStudio(
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { addWidget() },
-                    enabled = !busy && current != null && base != null,
+                    enabled = !busy && current != null && bases[current] != null,
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text(if (busy) "Memproses..." else "Tambahkan ke Widget") }
+                ) {
+                    val t = songs.firstOrNull { it.id == current }?.title.orEmpty()
+                    Text(if (busy) "Memproses..." else "Tambahkan ke Widget: ${t.take(24)}")
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = { current?.let { download(listOf(it)) } },
@@ -311,164 +392,86 @@ private fun WidgetStudio(
                     if (playlistTitle.isBlank()) "Pilih lagu untuk dijadikan widget" else "Playlist: $playlistTitle",
                     style = MaterialTheme.typography.titleMedium,
                 )
-            }
-            if (selected.isNotEmpty()) {
-                item {
-                    Text("Kartu yang sedang disunting", style = MaterialTheme.typography.labelMedium)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(selected.toList()) { id ->
-                            val t = songs.firstOrNull { it.id == id }?.title.orEmpty()
-                            androidx.compose.material3.FilterChip(
-                                selected = id == current,
-                                onClick = {
-                                    current = id
-                                    selectedLayer = -1
-                                },
-                                label = { Text(t.take(22), maxLines = 1) },
-                            )
-                        }
-                    }
-                }
-            }
-            // pratinjau + penyuntingan elemen
-            item {
-                val outlineP = remember {
-                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        style = Paint.Style.STROKE
-                        strokeWidth = 4f
-                        color = AColor.WHITE
-                        pathEffect = android.graphics.DashPathEffect(floatArrayOf(14f, 10f), 0f)
-                    }
-                }
-                Canvas(
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(MeloCardRenderer.W / MeloCardRenderer.H.toFloat())
-                        .background(androidx.compose.ui.graphics.Color(0xFF222222), RoundedCornerShape(24.dp))
-                        .pointerInput(current) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                val k = size.width / MeloCardRenderer.W.toFloat()
-                                val hit = hitLayer(layers, down.position.x / k, down.position.y / k)
-                                if (hit == null) {
-                                    selectedLayer = -1
-                                    return@awaitEachGesture
-                                }
-                                selectedLayer = layers[hit].id
-                                down.consume()
-                                do {
-                                    val ev = awaitPointerEvent()
-                                    val zoom = ev.calculateZoom()
-                                    val pan = ev.calculatePan()
-                                    val rot = ev.calculateRotation()
-                                    val idx = layers.indexOfFirst { it.id == selectedLayer }
-                                    if (idx >= 0) {
-                                        val l = layers[idx]
-                                        layers[idx] =
-                                            l.copy(
-                                                cx = l.cx + pan.x / k,
-                                                cy = l.cy + pan.y / k,
-                                                size = (l.size * zoom).coerceIn(40f, 900f),
-                                                rot = l.rot + rot,
-                                            )
-                                    }
-                                    ev.changes.forEach { it.consume() }
-                                } while (ev.changes.any { it.pressed })
-                            }
-                        },
-                ) {
-                    val k = size.width / MeloCardRenderer.W.toFloat()
-                    drawIntoCanvas { cv ->
-                        val n: AndroidCanvas = cv.nativeCanvas
-                        n.save()
-                        n.scale(k, k)
-                        base?.let { n.drawBitmap(it, 0f, 0f, null) }
-                        layers.forEach { MeloCardRenderer.drawLayer(n, it) }
-                        layers.firstOrNull { it.id == selectedLayer }?.let { l ->
-                            val bw = l.bmp.width
-                            val bh = l.bmp.height
-                            val sc = l.size / max(bw, bh)
-                            n.save()
-                            n.translate(l.cx, l.cy)
-                            n.rotate(l.rot)
-                            n.drawRect(-bw * sc / 2f, -bh * sc / 2f, bw * sc / 2f, bh * sc / 2f, outlineP)
-                            n.restore()
-                        }
-                        n.restore()
-                    }
-                }
-            }
-            item {
                 Text(
-                    "Geser, cubit untuk memperbesar, dan putar dengan dua jari. Ketuk elemen untuk memilihnya.",
+                    "Ketuk sebuah kartu untuk menyuntingnya. Geser, cubit, dan putar dengan dua jari untuk mengatur elemen.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            // elemen terpilih
-            item {
-                val cur = layers.firstOrNull { it.id == selectedLayer }
-                Column {
-                    if (cur != null) {
-                        Text("Ukuran", style = MaterialTheme.typography.labelMedium)
-                        Slider(
-                            value = cur.size,
-                            onValueChange = { v ->
-                                val i = layers.indexOfFirst { it.id == selectedLayer }
-                                if (i >= 0) layers[i] = layers[i].copy(size = v)
-                            },
-                            valueRange = 40f..900f,
-                        )
-                        Text("Putar", style = MaterialTheme.typography.labelMedium)
-                        Slider(
-                            value = cur.rot.coerceIn(-180f, 180f),
-                            onValueChange = { v ->
-                                val i = layers.indexOfFirst { it.id == selectedLayer }
-                                if (i >= 0) layers[i] = layers[i].copy(rot = v)
-                            },
-                            valueRange = -180f..180f,
-                        )
-                        OutlinedButton(onClick = {
-                            layers.removeAll { it.id == selectedLayer }
-                            selectedLayer = -1
-                        }) { Text("Hapus elemen ini") }
-                    }
-                }
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { photoPicker.launch("image/*") }, enabled = !busy) { Text("Foto (latar dihapus)") }
-                    OutlinedButton(onClick = { stickerPicker.launch("image/*") }) { Text("Stiker sendiri") }
-                }
-            }
-            item {
-                OutlinedButton(
-                    onClick = {
-                        val src = layers.toList()
-                        selected.forEach { id ->
-                            if (id != current) layersMap[id] = mutableStateListOf<Layer>().also { l -> l.addAll(src) }
+            // semua kartu tersusun ke bawah
+            items(selected.toList(), key = { "card_$it" }) { id ->
+                val isCur = id == current
+                val list = layersMap[id] ?: emptyLayers
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CardPreview(
+                        base = bases[id],
+                        layers = list,
+                        selectedLayer = if (isCur) selectedLayer else -1,
+                        highlighted = isCur,
+                        onTouch = {
+                            if (current != id) {
+                                current = id
+                                selectedLayer = -1
+                            }
+                        },
+                        onSelectLayer = { selectedLayer = it },
+                    )
+                    if (isCur) {
+                        val cur = layers.firstOrNull { it.id == selectedLayer }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { photoPicker.launch("image/*") }, enabled = !busy) { Text("Foto (latar dihapus)") }
+                            OutlinedButton(onClick = { stickerPicker.launch("image/*") }) { Text("Stiker sendiri") }
                         }
-                        Toast.makeText(ctx, "Elemen disalin ke semua kartu", Toast.LENGTH_SHORT).show()
-                    },
-                    enabled = layers.isNotEmpty() && selected.size > 1,
-                ) { Text("Pakai elemen ini di semua kartu") }
-            }
-            item {
-                Text("Stiker", style = MaterialTheme.typography.labelMedium)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(MeloStickers.names) { name ->
-                        val b = remember(name) { MeloStickers.get(name) }
-                        Image(
-                            bitmap = b.asImageBitmap(),
-                            contentDescription = name,
-                            contentScale = ContentScale.Fit,
-                            modifier =
-                                Modifier
-                                    .size(56.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(androidx.compose.ui.graphics.Color(0x22888888))
-                                    .clickable { addLayer(b, 150f, 540f, 220f) }
-                                    .padding(6.dp),
-                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(MeloStickers.names) { name ->
+                                val b = remember(name) { MeloStickers.get(name) }
+                                Image(
+                                    bitmap = b.asImageBitmap(),
+                                    contentDescription = name,
+                                    contentScale = ContentScale.Fit,
+                                    modifier =
+                                        Modifier
+                                            .size(52.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(androidx.compose.ui.graphics.Color(0x22888888))
+                                            .clickable { addLayer(b, 150f, 540f, 220f) }
+                                            .padding(6.dp),
+                                )
+                            }
+                        }
+                        if (cur != null) {
+                            Text("Ukuran", style = MaterialTheme.typography.labelMedium)
+                            Slider(
+                                value = cur.size,
+                                onValueChange = { v ->
+                                    val i = layers.indexOfFirst { it.id == selectedLayer }
+                                    if (i >= 0) layers[i] = layers[i].copy(size = v)
+                                },
+                                valueRange = 40f..900f,
+                            )
+                            Text("Putar", style = MaterialTheme.typography.labelMedium)
+                            Slider(
+                                value = cur.rot.coerceIn(-180f, 180f),
+                                onValueChange = { v ->
+                                    val i = layers.indexOfFirst { it.id == selectedLayer }
+                                    if (i >= 0) layers[i] = layers[i].copy(rot = v)
+                                },
+                                valueRange = -180f..180f,
+                            )
+                            OutlinedButton(onClick = {
+                                layers.removeAll { it.id == selectedLayer }
+                                selectedLayer = -1
+                            }) { Text("Hapus elemen ini") }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val src = layers.toList()
+                                selected.forEach { sid ->
+                                    if (sid != current) layersMap[sid] = mutableStateListOf<Layer>().also { l -> l.addAll(src) }
+                                }
+                                Toast.makeText(ctx, "Elemen disalin ke semua kartu", Toast.LENGTH_SHORT).show()
+                            },
+                            enabled = layers.isNotEmpty() && selected.size > 1,
+                        ) { Text("Pakai elemen ini di semua kartu") }
                     }
                 }
             }

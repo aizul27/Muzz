@@ -10,8 +10,13 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 
 /** Menghapus latar foto orang langsung di HP (model ikut di dalam aplikasi, tanpa internet). */
 object MeloBgRemover {
-    /** Mengembalikan foto dengan latar transparan dan dipotong pas ke orangnya, atau null kalau gagal. */
-    suspend fun cutout(src: Bitmap): Bitmap? =
+    class Result(
+        val bmp: Bitmap?,
+        val error: String?,
+    )
+
+    /** Mengembalikan foto dengan latar transparan dan dipotong pas ke orangnya, atau pesan kegagalan. */
+    suspend fun cutout(src: Bitmap): Result =
         suspendCancellableCoroutine { cont ->
             try {
                 val opts =
@@ -21,20 +26,21 @@ object MeloBgRemover {
                 val segmenter = Segmentation.getClient(opts)
                 segmenter.process(InputImage.fromBitmap(src, 0))
                     .addOnSuccessListener { mask ->
-                        val out =
+                        val res =
                             try {
-                                applyMask(src, mask.buffer, mask.width, mask.height)
-                            } catch (_: Throwable) {
-                                null
+                                val out = applyMask(src, mask.buffer, mask.width, mask.height)
+                                if (out == null) Result(null, "Orang tidak terdeteksi di foto") else Result(out, null)
+                            } catch (t: Throwable) {
+                                Result(null, "Olah mask gagal: ${t.javaClass.simpleName} ${t.message}")
                             }
                         segmenter.close()
-                        if (cont.isActive) cont.resume(out)
-                    }.addOnFailureListener {
+                        if (cont.isActive) cont.resume(res)
+                    }.addOnFailureListener { e ->
                         segmenter.close()
-                        if (cont.isActive) cont.resume(null)
+                        if (cont.isActive) cont.resume(Result(null, "Model gagal: ${e.javaClass.simpleName} ${e.message}"))
                     }
-            } catch (_: Throwable) {
-                if (cont.isActive) cont.resume(null)
+            } catch (t: Throwable) {
+                if (cont.isActive) cont.resume(Result(null, "Mulai gagal: ${t.javaClass.simpleName} ${t.message}"))
             }
         }
 

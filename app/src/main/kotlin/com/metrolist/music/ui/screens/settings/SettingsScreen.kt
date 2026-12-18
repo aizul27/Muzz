@@ -254,7 +254,7 @@ fun SettingsScreen(
                     .padding(12.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
-        if (showFont.value) com.metrolist.music.utils.MeloFontDialog { showFont.value = false }
+        if (showFont.value) com.metrolist.music.utils.MeloFontDialog(onDismiss = { showFont.value = false })
         if (showDiag.value) {
             val rep = diagTick.value.let { com.metrolist.music.utils.MeloflowPlayTrace.report() }
             AlertDialog(

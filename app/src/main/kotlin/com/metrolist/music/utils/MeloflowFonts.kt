@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.stringPreferencesKey
 
 val MeloFontKey = stringPreferencesKey("meloflowFont")
+val MeloLyricFontKey = stringPreferencesKey("meloflowLyricFont")
 
 class MeloFont(
     val key: String,
@@ -103,22 +105,38 @@ fun rememberMeloFontKey(): String {
     return key
 }
 
+/** Font khusus lirik; null berarti ikut font aplikasi. */
 @Composable
-fun MeloFontDialog(onDismiss: () -> Unit) {
+fun rememberLyricFamily(): FontFamily? {
     val ctx = LocalContext.current
-    val (key, setKey) = rememberPreference(MeloFontKey, defaultValue = "")
+    val (key, _) = rememberPreference(MeloLyricFontKey, defaultValue = "")
+    return remember(key) { MeloflowFonts.family(ctx, key) }
+}
+
+@Composable
+fun MeloFontDialog(
+    onDismiss: () -> Unit,
+    forLyrics: Boolean = false,
+) {
+    val ctx = LocalContext.current
+    val (key, setKey) = rememberPreference(if (forLyrics) MeloLyricFontKey else MeloFontKey, defaultValue = "")
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = onDismiss) { Text("Selesai") } },
-        title = { Text("Font estetik") },
+        title = { Text(if (forLyrics) "Font lirik" else "Font estetik") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "Dipakai di Studio Kolase, Poster Lirik, Buket, dan Dynamic Island.",
+                    if (forLyrics) {
+                        "Hanya untuk lirik. Pilih Bawaan untuk mengikuti font aplikasi."
+                    } else {
+                        "Berlaku di seluruh aplikasi, termasuk Kolase, Poster Lirik, Buket, dan Dynamic Island."
+                    },
                     fontSize = 12.sp,
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
-                MeloflowFonts.all.forEach { f ->
+                MeloflowFonts.all.forEach { f0 ->
+                    val f = if (forLyrics && f0.key.isEmpty()) MeloFont("", "Ikuti font aplikasi", "") else f0
                     Row(
                         Modifier.fillMaxWidth().clickable { setKey(f.key) }.padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,

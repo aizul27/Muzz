@@ -134,7 +134,15 @@ private fun WidgetStudio(
     var coverTick by remember { mutableIntStateOf(0) }
     var blur by remember { mutableStateOf(40f) }
     var base by remember { mutableStateOf<Bitmap?>(null) }
-    val layers = remember { mutableStateListOf<Layer>() }
+    val layersMap =
+        remember {
+            mutableStateMapOf<String, androidx.compose.runtime.snapshots.SnapshotStateList<Layer>>().also { m ->
+                selected.forEach { m[it] = mutableStateListOf() }
+            }
+        }
+    var current by remember { mutableStateOf(selected.firstOrNull()) }
+    val emptyLayers = remember { mutableStateListOf<Layer>() }
+    val layers = current?.let { layersMap[it] } ?: emptyLayers
     var selectedLayer by remember { mutableIntStateOf(-1) }
     var nextId by remember { mutableIntStateOf(1) }
     var busy by remember { mutableStateOf(false) }
@@ -162,15 +170,29 @@ private fun WidgetStudio(
     }
 
     // gambar ulang kartu dasar
-    LaunchedEffect(selected.toList(), coverTick, blur, fontKey) {
-        val arts =
-            selected.mapNotNull { id ->
-                songs.firstOrNull { it.id == id }?.let { MeloCardRenderer.SongArt(it.title, it.artist, covers[id]) }
+    LaunchedEffect(current, coverTick, blur, fontKey) {
+        val id = current
+        val song = songs.firstOrNull { it.id == id }
+        base =
+            if (song == null) {
+                null
+            } else {
+                withContext(Dispatchers.Default) {
+                    MeloCardRenderer.renderBase(ctx, MeloCardRenderer.SongArt(song.title, song.artist, covers[song.id]), blur.toInt())
+                }
             }
-        base = withContext(Dispatchers.Default) { MeloCardRenderer.renderBase(ctx, arts, blur.toInt()) }
     }
 
-    fun addLayer(bmp: Bitmap, size: Float, cx: Float = 760f, cy: Float = 230f) {
+    // gambar akhir satu kartu (kartu + elemen hiasannya)
+    suspend fun buildCard(id: String): Bitmap? {
+        val song = songs.firstOrNull { it.id == id } ?: return null
+        return withContext(Dispatchers.Default) {
+            val b = MeloCardRenderer.renderBase(ctx, MeloCardRenderer.SongArt(song.title, song.artist, covers[id]), blur.toInt())
+            MeloCardRenderer.compose(b, layersMap[id]?.toList().orEmpty())
+        }
+    }
+
+    fun addLayer(bmp: Bitmap, size: Float, cx: Float = 800f, cy: Float = 220f) {
         layers.add(Layer(nextId++, bmp, cx, cy, size))
         selectedLayer = layers.last().id
     }
@@ -206,29 +228,47 @@ private fun WidgetStudio(
             }
         }
 
-    fun finish() {
-        val b = base ?: return
+    fun addWidget() {
+        val id = current ?: return
         scope.launch {
             busy = true
-            withContext(Dispatchers.Default) {
-                val out = MeloCardRenderer.compose(b, layers.toList())
-                MeloCardStore.save(ctx, out, selected.toList())
+            val bmp = buildCard(id)
+            if (bmp != null) {
+                withContext(Dispatchers.IO) { MeloCardStore.save(ctx, id, bmp) }
+                val mgr = AppWidgetManager.getInstance(ctx)
+                val cn = ComponentName(ctx, MeloCardWidgetReceiver::class.java)
+                if (MeloCardWidget.hasWidgetFor(ctx, id)) {
+                    MeloCardWidget.refreshKey(ctx, id)
+                    Toast.makeText(ctx, "Widget lagu ini di layar utama sudah diperbarui", Toast.LENGTH_LONG).show()
+                } else if (mgr.isRequestPinAppWidgetSupported) {
+                    MeloCardStore.setPending(ctx, id)
+                    mgr.requestPinAppWidget(cn, null, null)
+                } else {
+                    Toast.makeText(
+                        ctx,
+                        "Tekan lama layar utama, pilih Widget, lalu cari Meloflow Kartu",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
             }
-            val mgr = AppWidgetManager.getInstance(ctx)
-            val cn = ComponentName(ctx, MeloCardWidgetReceiver::class.java)
-            val existing = mgr.getAppWidgetIds(cn)
-            if (existing.isNotEmpty()) {
-                MeloCardWidget.updateAll(ctx)
-                Toast.makeText(ctx, "Widget di layar utama diganti dengan desain baru", Toast.LENGTH_LONG).show()
-            } else if (mgr.isRequestPinAppWidgetSupported) {
-                mgr.requestPinAppWidget(cn, null, null)
-            } else {
-                Toast.makeText(
-                    ctx,
-                    "Tekan lama layar utama, pilih Widget, lalu cari Meloflow Kartu",
-                    Toast.LENGTH_LONG,
-                ).show()
+            busy = false
+        }
+    }
+
+    fun download(ids: List<String>) {
+        scope.launch {
+            busy = true
+            var ok = 0
+            ids.forEach { id ->
+                val bmp = buildCard(id)
+                val name = songs.firstOrNull { it.id == id }?.title ?: id
+                if (bmp != null && withContext(Dispatchers.IO) { MeloCardStore.saveToGallery(ctx, bmp, name) }) ok++
             }
+            Toast.makeText(
+                ctx,
+                if (ok > 0) "$ok gambar tersimpan di Galeri (Pictures/Meloflow)" else "Gagal menyimpan (perlu Android 10 ke atas)",
+                Toast.LENGTH_LONG,
+            ).show()
             busy = false
         }
     }
@@ -241,12 +281,24 @@ private fun WidgetStudio(
             )
         },
         bottomBar = {
-            Box(Modifier.fillMaxWidth().padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
-                    onClick = { finish() },
-                    enabled = !busy && selected.isNotEmpty() && base != null,
+                    onClick = { addWidget() },
+                    enabled = !busy && current != null && base != null,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(if (busy) "Memproses..." else "Tambahkan ke Widget") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { current?.let { download(listOf(it)) } },
+                        enabled = !busy && current != null,
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Unduh kartu ini") }
+                    OutlinedButton(
+                        onClick = { download(selected.toList()) },
+                        enabled = !busy && selected.isNotEmpty(),
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Unduh semua (${selected.size})") }
+                }
             }
         },
     ) { pad ->
@@ -256,9 +308,27 @@ private fun WidgetStudio(
         ) {
             item {
                 Text(
-                    if (playlistTitle.isBlank()) "Pilih 1 sampai 4 lagu" else "Playlist: $playlistTitle",
+                    if (playlistTitle.isBlank()) "Pilih lagu untuk dijadikan widget" else "Playlist: $playlistTitle",
                     style = MaterialTheme.typography.titleMedium,
                 )
+            }
+            if (selected.isNotEmpty()) {
+                item {
+                    Text("Kartu yang sedang disunting", style = MaterialTheme.typography.labelMedium)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(selected.toList()) { id ->
+                            val t = songs.firstOrNull { it.id == id }?.title.orEmpty()
+                            androidx.compose.material3.FilterChip(
+                                selected = id == current,
+                                onClick = {
+                                    current = id
+                                    selectedLayer = -1
+                                },
+                                label = { Text(t.take(22), maxLines = 1) },
+                            )
+                        }
+                    }
+                }
             }
             // pratinjau + penyuntingan elemen
             item {
@@ -275,7 +345,7 @@ private fun WidgetStudio(
                         .fillMaxWidth()
                         .aspectRatio(MeloCardRenderer.W / MeloCardRenderer.H.toFloat())
                         .background(androidx.compose.ui.graphics.Color(0xFF222222), RoundedCornerShape(24.dp))
-                        .pointerInput(Unit) {
+                        .pointerInput(current) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
                                 val k = size.width / MeloCardRenderer.W.toFloat()
@@ -371,6 +441,18 @@ private fun WidgetStudio(
                 }
             }
             item {
+                OutlinedButton(
+                    onClick = {
+                        val src = layers.toList()
+                        selected.forEach { id ->
+                            if (id != current) layersMap[id] = mutableStateListOf<Layer>().also { l -> l.addAll(src) }
+                        }
+                        Toast.makeText(ctx, "Elemen disalin ke semua kartu", Toast.LENGTH_SHORT).show()
+                    },
+                    enabled = layers.isNotEmpty() && selected.size > 1,
+                ) { Text("Pakai elemen ini di semua kartu") }
+            }
+            item {
                 Text("Stiker", style = MaterialTheme.typography.labelMedium)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(MeloStickers.names) { name ->
@@ -396,7 +478,7 @@ private fun WidgetStudio(
             }
             item {
                 Text(
-                    "Lagu (${selected.size}/${MeloCardRenderer.MAX_SONGS}). Ketuk baris di widget untuk memutar lagunya.",
+                    "Pilih lagu (${selected.size}/${MeloCardRenderer.MAX_SONGS}). Tiap lagu menjadi satu kartu widget.",
                     style = MaterialTheme.typography.titleSmall,
                 )
             }
@@ -408,8 +490,11 @@ private fun WidgetStudio(
                         .clickable {
                             if (on) {
                                 selected.remove(s.id)
+                                if (current == s.id) current = selected.firstOrNull()
                             } else if (selected.size < MeloCardRenderer.MAX_SONGS) {
                                 selected.add(s.id)
+                                if (layersMap[s.id] == null) layersMap[s.id] = mutableStateListOf()
+                                if (current == null) current = s.id
                             } else {
                                 Toast.makeText(ctx, "Maksimal ${MeloCardRenderer.MAX_SONGS} lagu", Toast.LENGTH_SHORT).show()
                             }

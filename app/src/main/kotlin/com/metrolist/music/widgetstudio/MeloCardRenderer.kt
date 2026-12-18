@@ -17,13 +17,17 @@ import com.metrolist.music.R
 import com.metrolist.music.utils.MeloflowFonts
 import kotlin.math.max
 
-/** Menggambar kartu widget (latar gradasi dari sampul, kaca, daftar lagu, watermark) dan elemen hiasan. */
+/**
+ * Menggambar kartu widget satu lagu: latar gradasi dari sampul dengan blur dan efek kaca,
+ * judul, penyanyi, bilah progres dan tombol. Elemen hiasan boleh keluar dari tepi kartu.
+ */
 object MeloCardRenderer {
     const val W = 1000
     const val H = 440
-    const val ROW_TOP = 100f
-    const val ROW_H = 80f
-    const val MAX_SONGS = 4
+    const val MAX_SONGS = 10
+
+    // kartu menyisakan ruang transparan di sekelilingnya supaya foto bisa keluar dari tepi
+    private val CARD = RectF(24f, 70f, 976f, 416f)
 
     class SongArt(
         val title: String,
@@ -40,7 +44,6 @@ object MeloCardRenderer {
     private fun darker(c: Int, f: Float): Int =
         Color.rgb((Color.red(c) * f).toInt(), (Color.green(c) * f).toInt(), (Color.blue(c) * f).toInt())
 
-    /** Blur ringan lewat perkecil lalu perbesar. */
     private fun soften(src: Bitmap, factor: Int): Bitmap {
         val w = max(1, src.width / factor)
         val h = max(1, src.height / factor)
@@ -48,134 +51,138 @@ object MeloCardRenderer {
         return Bitmap.createScaledBitmap(small, src.width, src.height, true)
     }
 
-    /** Kartu tanpa elemen hiasan: latar, kaca, daftar lagu, watermark. */
+    private fun fit(s: String, p: Paint, maxW: Float): String {
+        var t = s
+        while (t.length > 1 && p.measureText(t) > maxW) t = t.dropLast(1)
+        return if (t.length < s.length) "$t..." else t
+    }
+
+    private fun tf(style: Int) = MeloflowFonts.pick(Typeface.create(Typeface.SANS_SERIF, style))
+
+    /** Kartu tanpa elemen hiasan. */
     fun renderBase(
         ctx: Context,
-        songs: List<SongArt>,
+        song: SongArt,
         blur: Int,
     ): Bitmap {
         val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        val card = Path().apply { addRoundRect(RectF(0f, 0f, W.toFloat(), H.toFloat()), 64f, 64f, Path.Direction.CW) }
+        val card = Path().apply { addRoundRect(CARD, 56f, 56f, Path.Direction.CW) }
+        c.save()
         c.clipPath(card)
 
-        // gradasi dari warna sampul tiap lagu
-        val colors = songs.map { dominant(it.cover) }.ifEmpty { listOf(Color.rgb(90, 80, 130)) }
-        val grad =
-            if (colors.size == 1) {
-                intArrayOf(colors[0], darker(colors[0], 0.55f))
-            } else {
-                colors.toIntArray()
-            }
-        val bg =
+        val base = dominant(song.cover)
+        c.drawRect(
+            CARD,
             Paint().apply {
-                shader = LinearGradient(0f, 0f, W.toFloat(), H.toFloat() * 0.6f, grad, null, Shader.TileMode.CLAMP)
+                shader = LinearGradient(CARD.left, CARD.top, CARD.right, CARD.bottom, base, darker(base, 0.5f), Shader.TileMode.CLAMP)
+            },
+        )
+        // sampul sendiri jadi latar, dibuat buram dikit
+        song.cover?.let { cv ->
+            if (blur > 0) {
+                val soft = soften(cv, 1 + blur / 10)
+                val side = max(CARD.width(), CARD.height())
+                val l = CARD.centerX() - side / 2f
+                val t = CARD.centerY() - side / 2f
+                val pa = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = (blur * 2.3f).toInt().coerceIn(0, 235) }
+                c.drawBitmap(soft, null, RectF(l, t, l + side, t + side), pa)
             }
-        c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), bg)
-
-        // blur dikit dari sampul sendiri
-        val covers = songs.mapNotNull { it.cover }
-        if (covers.isNotEmpty() && blur > 0) {
-            val band = W.toFloat() / covers.size
-            val pa = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = (blur * 2.2f).toInt().coerceIn(0, 230) }
-            covers.forEachIndexed { i, cv ->
-                val soft = soften(cv, 1 + blur / 12)
-                val side = max(band, H.toFloat())
-                val l = i * band + band / 2f - side / 2f
-                c.save()
-                c.clipRect(i * band, 0f, (i + 1) * band, H.toFloat())
-                c.drawBitmap(soft, null, RectF(l, H / 2f - side / 2f, l + side, H / 2f + side / 2f), pa)
-                c.restore()
-            }
-            // lapisan penyatu supaya sambungan antar sampul halus
-            val blend =
-                Paint().apply {
-                    shader = LinearGradient(0f, 0f, W.toFloat(), 0f, grad.let { if (it.size == 1) intArrayOf(it[0], it[0]) else it }, null, Shader.TileMode.CLAMP)
-                    alpha = 120
-                }
-            c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), blend)
         }
-
         // peredam gelap supaya tulisan terbaca
         c.drawRect(
-            0f, 0f, W.toFloat(), H.toFloat(),
+            CARD,
             Paint().apply {
-                shader = LinearGradient(0f, 0f, 0f, H.toFloat(), Color.argb(40, 0, 0, 0), Color.argb(120, 0, 0, 0), Shader.TileMode.CLAMP)
+                shader = LinearGradient(0f, CARD.top, 0f, CARD.bottom, Color.argb(50, 0, 0, 0), Color.argb(135, 0, 0, 0), Shader.TileMode.CLAMP)
             },
         )
-
         // kilau kaca
         c.drawRect(
-            0f, 0f, W.toFloat(), H.toFloat(),
+            CARD,
             Paint().apply {
-                shader = LinearGradient(0f, 0f, W * 0.5f, H.toFloat(), Color.argb(80, 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP)
+                shader = LinearGradient(CARD.left, CARD.top, CARD.centerX(), CARD.bottom, Color.argb(85, 255, 255, 255), Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP)
             },
         )
 
-        // daftar lagu
-        val titleP =
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                textSize = 30f
-                typeface = MeloflowFonts.pick(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD))
-                setShadowLayer(6f, 0f, 2f, Color.argb(140, 0, 0, 0))
-            }
-        val artistP =
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.argb(205, 255, 255, 255)
-                textSize = 23f
-                typeface = MeloflowFonts.pick(Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL))
-            }
-        val maxText = 470f
-        songs.take(MAX_SONGS).forEachIndexed { i, s ->
-            val y = ROW_TOP + i * ROW_H
-            val tx = 128f
-            val coverRect = RectF(40f, y + 8f, 104f, y + 72f)
-            val rr = Path().apply { addRoundRect(coverRect, 14f, 14f, Path.Direction.CW) }
-            c.save()
-            c.clipPath(rr)
-            if (s.cover != null) {
-                c.drawBitmap(s.cover, null, coverRect, Paint(Paint.FILTER_BITMAP_FLAG))
-            } else {
-                c.drawRect(coverRect, Paint().apply { color = Color.argb(90, 255, 255, 255) })
-            }
-            c.restore()
-            c.drawText(fit(s.title, titleP, maxText), tx, y + 36f, titleP)
-            c.drawText(fit(s.artist, artistP, maxText), tx, y + 66f, artistP)
-        }
-
-        // watermark Meloflow + logo di atas
+        // watermark Meloflow + logo
         val logo = ContextCompat.getDrawable(ctx, R.drawable.app_logo)?.mutate()
         if (logo != null) {
             DrawableCompat.setTint(logo, Color.WHITE)
-            logo.setBounds(36, 22, 80, 66)
+            logo.setBounds(64, 98, 100, 134)
             logo.draw(c)
         }
         val wm =
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
-                textSize = 30f
-                typeface = MeloflowFonts.pick(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD))
+                textSize = 26f
+                typeface = tf(Typeface.BOLD)
+            }
+        c.drawText("Meloflow", 110f, 126f, wm)
+
+        // judul dan penyanyi
+        val titleP =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 42f
+                typeface = tf(Typeface.BOLD)
                 setShadowLayer(6f, 0f, 2f, Color.argb(140, 0, 0, 0))
             }
-        c.drawText("Meloflow", 92f, 56f, wm)
+        val artistP =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(215, 255, 255, 255)
+                textSize = 30f
+                typeface = tf(Typeface.NORMAL)
+            }
+        c.drawText(fit(song.title, titleP, 560f), 64f, 196f, titleP)
+        c.drawText(fit(song.artist, artistP, 560f), 64f, 238f, artistP)
 
+        // bilah progres (hiasan)
+        val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, 255, 255, 255) }
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(240, 255, 255, 255) }
+        c.drawRoundRect(RectF(64f, 266f, 620f, 274f), 4f, 4f, track)
+        c.drawRoundRect(RectF(64f, 266f, 190f, 274f), 4f, 4f, fill)
+
+        // tombol: putar lagu ini, jeda/lanjut, berikutnya
+        val circle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(60, 255, 255, 255) }
+        val ico = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        val cy = 335f
+        for (cx in listOf(110f, 210f, 310f)) c.drawCircle(cx, cy, 36f, circle)
+        // putar
+        c.drawPath(
+            Path().apply {
+                moveTo(101f, cy - 15f)
+                lineTo(101f, cy + 15f)
+                lineTo(127f, cy)
+                close()
+            },
+            ico,
+        )
+        // jeda
+        c.drawRoundRect(RectF(199f, cy - 15f, 207f, cy + 15f), 3f, 3f, ico)
+        c.drawRoundRect(RectF(213f, cy - 15f, 221f, cy + 15f), 3f, 3f, ico)
+        // berikutnya
+        c.drawPath(
+            Path().apply {
+                moveTo(298f, cy - 14f)
+                lineTo(298f, cy + 14f)
+                lineTo(317f, cy)
+                close()
+            },
+            ico,
+        )
+        c.drawRoundRect(RectF(320f, cy - 14f, 326f, cy + 14f), 2f, 2f, ico)
+
+        c.restore()
         // tepi kaca
         c.drawPath(
             card,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = 5f
-                color = Color.argb(110, 255, 255, 255)
+                color = Color.argb(120, 255, 255, 255)
             },
         )
         return bmp
-    }
-
-    private fun fit(s: String, p: Paint, maxW: Float): String {
-        var t = s
-        while (t.length > 1 && p.measureText(t) > maxW) t = t.dropLast(1)
-        return if (t.length < s.length) "$t..." else t
     }
 
     private val layerPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
@@ -191,11 +198,10 @@ object MeloCardRenderer {
         c.restore()
     }
 
-    /** Hasil akhir: kartu + semua elemen hiasan, dipakai widget. */
+    /** Hasil akhir: kartu + elemen hiasan (boleh keluar dari tepi kartu), dipakai widget dan unduhan. */
     fun compose(base: Bitmap, layers: List<Layer>): Bitmap {
         val out = base.copy(Bitmap.Config.ARGB_8888, true)
         val c = Canvas(out)
-        c.clipPath(Path().apply { addRoundRect(RectF(0f, 0f, W.toFloat(), H.toFloat()), 64f, 64f, Path.Direction.CW) })
         layers.forEach { drawLayer(c, it) }
         return out
     }

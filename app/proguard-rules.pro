@@ -214,3 +214,8 @@
 -keepclasseswithmembers class com.metrolist.shazamkit.models.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+
+# ML Kit (pemotong latar foto): jaga kelas yang dimuat lewat pendaftaran komponen
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_segmentation_selfie.** { *; }
+-dontwarn com.google.mlkit.**

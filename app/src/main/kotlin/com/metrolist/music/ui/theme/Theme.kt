@@ -134,10 +134,18 @@ fun MetrolistTheme(
         }
     }
 
+    val fontCtx = androidx.compose.ui.platform.LocalContext.current
+    val (fontKey) = rememberPreference(com.metrolist.music.utils.MeloFontKey, "")
+    val appTypography =
+        remember(fontKey) {
+            com.metrolist.music.utils.MeloflowFonts
+                .family(fontCtx, fontKey)
+                ?.let { AppTypography.withFont(it) } ?: AppTypography
+        }
     CompositionLocalProvider(LocalMeloflowGlass provides glass) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = AppTypography,
+            typography = appTypography,
             content = content
         )
     }

@@ -125,3 +125,24 @@ val AppTypography = Typography(
         letterSpacing = 0.5.sp
     )
 )
+
+
+/** Salinan tipografi dengan satu keluarga font untuk semua gaya. */
+fun Typography.withFont(ff: FontFamily): Typography =
+    copy(
+        displayLarge = displayLarge.copy(fontFamily = ff),
+        displayMedium = displayMedium.copy(fontFamily = ff),
+        displaySmall = displaySmall.copy(fontFamily = ff),
+        headlineLarge = headlineLarge.copy(fontFamily = ff),
+        headlineMedium = headlineMedium.copy(fontFamily = ff),
+        headlineSmall = headlineSmall.copy(fontFamily = ff),
+        titleLarge = titleLarge.copy(fontFamily = ff),
+        titleMedium = titleMedium.copy(fontFamily = ff),
+        titleSmall = titleSmall.copy(fontFamily = ff),
+        bodyLarge = bodyLarge.copy(fontFamily = ff),
+        bodyMedium = bodyMedium.copy(fontFamily = ff),
+        bodySmall = bodySmall.copy(fontFamily = ff),
+        labelLarge = labelLarge.copy(fontFamily = ff),
+        labelMedium = labelMedium.copy(fontFamily = ff),
+        labelSmall = labelSmall.copy(fontFamily = ff),
+    )

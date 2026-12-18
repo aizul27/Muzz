@@ -478,6 +478,37 @@ fun YouTubePlaylistMenu(
             Material3MenuGroup(
                 items =
                     listOfNotNull(
+                        Material3MenuItemData(
+                            title = { Text(text = "Buat widget") },
+                            description = { Text(text = "Kartu lagu liquid glass untuk layar utama") },
+                            icon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.insert_photo),
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                onDismiss()
+                                coroutineScope.launch {
+                                    if (songs.isNotEmpty()) {
+                                        com.metrolist.music.widgetstudio.MeloWidgetLauncher.open(
+                                            context,
+                                            playlist.title,
+                                            songs.map {
+                                                com.metrolist.music.widgetstudio.WSong(
+                                                    it.id,
+                                                    it.title,
+                                                    it.artists.joinToString { a -> a.name },
+                                                    it.thumbnail,
+                                                )
+                                            },
+                                        )
+                                    } else {
+                                        com.metrolist.music.widgetstudio.MeloWidgetLauncher.openOnline(context, playlist.id, playlist.title)
+                                    }
+                                }
+                            },
+                        ),
                         if (!isGuest) {
                             Material3MenuItemData(
                                 title = { Text(text = stringResource(R.string.play_next)) },

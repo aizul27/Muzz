@@ -143,6 +143,34 @@ fun LocalPlaylistMenu(
                 ),
             )
 
+            add(
+                Material3MenuItemData(
+                    title = { Text("Buat widget") },
+                    description = { Text("Kartu lagu liquid glass untuk layar utama") },
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.insert_photo),
+                            contentDescription = null,
+                        )
+                    },
+                    onClick = {
+                        onDismiss()
+                        com.metrolist.music.widgetstudio.MeloWidgetLauncher.open(
+                            localContext,
+                            playlist.playlist.name,
+                            songs.map {
+                                com.metrolist.music.widgetstudio.WSong(
+                                    id = it.song.song.id,
+                                    title = it.song.song.title,
+                                    artist = it.song.artists.joinToString { a -> a.name },
+                                    thumb = it.song.song.thumbnailUrl,
+                                )
+                            },
+                        )
+                    },
+                ),
+            )
+
             // Show sync button only for YouTube playlists
             if (isYouTubePlaylist) {
                 add(

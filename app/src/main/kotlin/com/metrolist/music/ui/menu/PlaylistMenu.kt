@@ -429,6 +429,31 @@ fun PlaylistMenu(
                                 )
                             }
                         }
+                        if (autoPlaylist != true) {
+                            add(
+                                Material3MenuItemData(
+                                    title = { Text(text = "Buat widget") },
+                                    description = { Text(text = "Kartu lagu liquid glass untuk layar utama") },
+                                    icon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.insert_photo),
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        onDismiss()
+                                        coroutineScope.launch {
+                                            com.metrolist.music.widgetstudio.MeloWidgetLauncher.openLocal(
+                                                context,
+                                                database,
+                                                playlist.id,
+                                                playlist.playlist.name,
+                                            )
+                                        }
+                                    },
+                                ),
+                            )
+                        }
                         if (!isGuest) {
                             add(
                                 Material3MenuItemData(

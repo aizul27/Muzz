@@ -168,6 +168,7 @@ data class IslandConfig(
     val radius: Float = 22f,
     val width: Float = 170f,
     val always: Boolean = false,
+    val font: String = "",
 )
 
 fun canDrawOverlay(context: Context): Boolean =
@@ -491,6 +492,7 @@ private class IslandHost(private val service: MusicService) {
                         radius = p[IslandRadiusKey] ?: 22f,
                         width = p[IslandWidthKey] ?: 170f,
                         always = p[IslandAlwaysKey] ?: false,
+                        font = p[com.metrolist.music.utils.MeloFontKey] ?: "",
                     )
                 refresh()
             }
@@ -801,6 +803,12 @@ private class IslandHost(private val service: MusicService) {
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
             },
         ) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalTextStyle provides
+                androidx.compose.material3.LocalTextStyle.current.copy(
+                    fontFamily = com.metrolist.music.utils.MeloflowFonts.family(ctx, cfg.font),
+                ),
+        ) {
         IslandView(
             cfg = cfg,
             title = title,
@@ -823,6 +831,7 @@ private class IslandHost(private val service: MusicService) {
             onPlayPause = { service.player.let { if (it.isPlaying) it.pause() else it.play() } },
             onNext = { service.player.seekToNext() },
         )
+        }
         }
     }
 }

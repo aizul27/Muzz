@@ -355,6 +355,8 @@ dependencies {
 
     implementation(libs.material3)
     implementation(libs.palette)
+    // Pemotong latar foto di HP (model ikut di aplikasi, tanpa internet)
+    implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
     implementation(libs.materialKolor)
 
     implementation(libs.appcompat)

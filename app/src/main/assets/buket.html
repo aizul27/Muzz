@@ -94,6 +94,9 @@ body.embed #atur{display:block;position:fixed;right:12px;top:calc(12px + env(saf
     <button id="png">Simpan gambar</button><button id="rekam">Rekam video 12 detik</button>
   </div>
   <div id="status" role="status"></div>
+  <fieldset><legend>Font teks</legend>
+    <label>Font<select id="huruf"><option value="">Ikuti font aplikasi</option><option value="great_vibes">Great Vibes</option><option value="mrs_saint_delafield">Mrs Saint Delafield</option><option value="sacramento">Sacramento</option><option value="dancing_script">Dancing Script</option><option value="pacifico">Pacifico</option><option value="playfair_display">Playfair Display</option><option value="pixelify_sans">Pixelify Sans</option><option value="bebas_neue">Bebas Neue</option><option value="patrick_hand">Patrick Hand</option><option value="fredoka">Fredoka</option></select></label>
+  </fieldset>
 </aside>
 <script>
 "use strict";
@@ -549,6 +552,16 @@ pilihTema("Biru");
 /* ===== SAMBUNGAN KE APLIKASI (MeloFlow) ===== */
 const modeTanam = aktif => document.body.classList.toggle("embed", aktif);
 $("atur").onclick = () => document.body.classList.toggle("buka");
+let fontApp = "";
+function pilihanHuruf() { try { return localStorage.getItem("buketFont"); } catch (e) { return null; } }
+async function terapkanHuruf() {
+  const p = pilihanHuruf(), key = p === null || p === "" ? fontApp : p;
+  $("huruf").value = p === null ? "" : p;
+  FONT_BUKET = key ? "'MF_" + key + "'" : "";
+  if (FONT_BUKET) try { await document.fonts.load("66px " + FONT_BUKET); } catch (e) {}
+}
+$("huruf").onchange = () => { try { localStorage.setItem("buketFont", $("huruf").value); } catch (e) {} terapkanHuruf(); };
+terapkanHuruf();
 window.setBuket = async function (o = {}) {
   if ("embed" in o) modeTanam(!!o.embed);
   if (o.tema && TEMA[o.tema]) pilihTema(o.tema);
@@ -560,7 +573,7 @@ window.setBuket = async function (o = {}) {
     })));
     fotoSemua = hasil.filter(Boolean); foto = fotoSemua[0] || null; olah();
   }
-  if ("huruf" in o) { FONT_BUKET = o.huruf ? "'MF_" + o.huruf + "'" : ""; if (FONT_BUKET) try { await document.fonts.load("66px " + FONT_BUKET); } catch (e) {} }
+  if ("huruf" in o) { fontApp = o.huruf || ""; await terapkanHuruf(); }
   if ("jalan" in o) { jeda = !o.jalan; $("jeda").textContent = jeda ? "Lanjut" : "Jeda"; }
 };
 addEventListener("message", e => { if (e.source === parent && e.data && e.data.buket) setBuket(e.data.buket); });

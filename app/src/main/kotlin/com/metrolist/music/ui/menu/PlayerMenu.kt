@@ -151,6 +151,7 @@ fun PlayerMenu(
             mediaMetadata.artists.filter { it.id != null }
         }
 
+    var showLyricFontDialog by rememberSaveable { mutableStateOf(false) }
     var showChoosePlaylistDialog by rememberSaveable {
         mutableStateOf(false)
     }
@@ -319,6 +320,9 @@ fun PlayerMenu(
     ) {
         item {
             val startingRadioText = stringResource(R.string.starting_radio)
+            if (showLyricFontDialog) {
+                com.metrolist.music.utils.MeloFontDialog(onDismiss = { showLyricFontDialog = false }, forLyrics = true)
+            }
             NewActionGrid(
                 actions =
                     listOfNotNull(
@@ -380,6 +384,18 @@ fun PlayerMenu(
                                     .show()
                                 onDismiss()
                             },
+                        ),
+                        NewAction(
+                            icon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.lyrics),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(32.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            text = "Font lirik",
+                            onClick = { showLyricFontDialog = true },
                         ),
                     ),
                 columns = if (isListenTogetherGuest) 2 else 3,

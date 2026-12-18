@@ -87,6 +87,7 @@ private fun BuketContent(onDismiss: () -> Unit) {
     var web by remember { mutableStateOf<WebView?>(null) }
     var loaded by remember { mutableStateOf(false) }
     var diag by remember { mutableStateOf("") }
+    var info by remember { mutableStateOf("") }
     var chooser by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
 
     val picker =
@@ -119,16 +120,19 @@ private fun BuketContent(onDismiss: () -> Unit) {
         if (loaded) web?.evaluateJavascript("setBuket({jalan:$isPlaying})", null)
     }
 
-    // diagnosa: kalau animasi tidak jalan, tampilkan sebabnya di layar
+    // diagnosa: ukur isi kanvas (piksel terang) dan tampilkan ringkasannya di layar
     LaunchedEffect(loaded) {
         if (loaded) {
-            kotlinx.coroutines.delay(4000)
+            kotlinx.coroutines.delay(6000)
             web?.evaluateJavascript(
-                "(function(){try{return 'waktu='+waktu.toFixed(1)+' titik='+P.length}catch(e){return 'cek gagal: '+e.message}})()",
-            ) { r ->
-                val t = r.trim('"')
-                if (diag.isEmpty() && (t.startsWith("waktu=0.0") || t.startsWith("cek gagal"))) diag = "Animasi tidak berjalan ($t)"
-            }
+                "(function(){try{var c=document.getElementById('layar');var t=document.createElement('canvas');" +
+                    "t.width=27;t.height=48;var g=t.getContext('2d');g.drawImage(c,0,0,27,48);" +
+                    "var d=g.getImageData(0,0,27,48).data;var n=0;" +
+                    "for(var i=0;i<d.length;i+=4){if(d[i]+d[i+1]+d[i+2]>60)n++}" +
+                    "return 'waktu='+waktu.toFixed(1)+' titik='+P.length+' jeda='+jeda+' terang='+n+'/1296 bg='+" +
+                    "document.getElementById('c_bg').value+' kanvas='+c.clientWidth+'x'+c.clientHeight" +
+                    "}catch(e){return 'cek gagal: '+e.message}})()",
+            ) { r -> info = r.trim('"') }
         }
     }
 
@@ -188,6 +192,18 @@ private fun BuketContent(onDismiss: () -> Unit) {
                 }
             },
         )
+        if (info.isNotEmpty()) {
+            androidx.compose.material3.Text(
+                text = "Info Buket: $info",
+                color = Color.Yellow,
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(16.dp)
+                        .background(Color(0xCC000000))
+                        .padding(8.dp),
+            )
+        }
         if (diag.isNotEmpty()) {
             androidx.compose.material3.Text(
                 text = "Masalah di halaman Buket: $diag",

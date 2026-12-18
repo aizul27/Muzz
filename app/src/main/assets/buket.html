@@ -5,6 +5,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Buket Bunga Custom</title>
 <style>
+@font-face{font-family:'MF_great_vibes';src:url('fonts/great_vibes.ttf')}
+@font-face{font-family:'MF_mrs_saint_delafield';src:url('fonts/mrs_saint_delafield.ttf')}
+@font-face{font-family:'MF_sacramento';src:url('fonts/sacramento.ttf')}
+@font-face{font-family:'MF_dancing_script';src:url('fonts/dancing_script.ttf')}
+@font-face{font-family:'MF_pacifico';src:url('fonts/pacifico.ttf')}
+@font-face{font-family:'MF_playfair_display';src:url('fonts/playfair_display.ttf')}
+@font-face{font-family:'MF_pixelify_sans';src:url('fonts/pixelify_sans.ttf')}
+@font-face{font-family:'MF_bebas_neue';src:url('fonts/bebas_neue.ttf')}
+@font-face{font-family:'MF_patrick_hand';src:url('fonts/patrick_hand.ttf')}
+@font-face{font-family:'MF_fredoka';src:url('fonts/fredoka.ttf')}
 *{box-sizing:border-box}
 body{margin:0;background:#0d0b10;color:#eee;font:14px system-ui,sans-serif;display:flex;flex-wrap:wrap;gap:20px;justify-content:center;padding:16px}
 #layar{touch-action:none;cursor:grab;height:calc(100vh - 32px);max-width:100%;aspect-ratio:9/16;background:#050505;border-radius:12px;object-fit:contain}
@@ -418,7 +428,7 @@ function gambarStiker(c, s) {
 }
 
 /* ===== ANIMASI ===== */
-let waktu = 0, lalu = null, jeda = false;
+let waktu = 0, lalu = null, jeda = false, FONT_BUKET = "";
 function cetakHuruf() {
   px.fill(0);
   for (let row = 0; row < ROWS; row++) for (let col = 0; col < COLS; col++) {
@@ -477,7 +487,7 @@ function gambar(t) {
   if (!bunga && stiker.length) { gambarStiker(c, s); lapisan(t, c, s, true); }
   if (foto && bunga && posisi === "atas") bingkaiFoto(W / 2, 320, 330 * skala, Math.sin(t * .8) * .03);
   if (foto && bunga && posisi === "kartu") bingkaiFoto(W * .73, H * .68, 270 * skala, .12 + Math.sin(t * 1.1) * .025);
-  ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "italic 66px Georgia, serif";
+  ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = FONT_BUKET ? "66px " + FONT_BUKET + ", Georgia, serif" : "italic 66px Georgia, serif";
   ctx.lineWidth = 8; ctx.strokeStyle = "#0009"; ctx.lineJoin = "round";
   for (const [id, y] of [["judul", 140], ["teks", H - 110]]) { ctx.strokeText($(id).value, W / 2, y, W - 80); ctx.fillText($(id).value, W / 2, y, W - 80); }
   if (mode === "foto" && !stiker.length) ctx.fillText("Tambahkan foto dulu", W / 2, H * .35);
@@ -550,6 +560,7 @@ window.setBuket = async function (o = {}) {
     })));
     fotoSemua = hasil.filter(Boolean); foto = fotoSemua[0] || null; olah();
   }
+  if ("huruf" in o) { FONT_BUKET = o.huruf ? "'MF_" + o.huruf + "'" : ""; if (FONT_BUKET) try { await document.fonts.load("66px " + FONT_BUKET); } catch (e) {} }
   if ("jalan" in o) { jeda = !o.jalan; $("jeda").textContent = jeda ? "Lanjut" : "Jeda"; }
 };
 addEventListener("message", e => { if (e.source === parent && e.data && e.data.buket) setBuket(e.data.buket); });

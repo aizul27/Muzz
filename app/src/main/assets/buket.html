@@ -510,7 +510,7 @@ $("z_in").onclick = () => zoomKe(1.25); $("z_out").onclick = () => zoomKe(.8);
 $("reset").onclick = () => Object.assign(kam, AWAL);
 
 function putar(ms) {
-  if (lalu !== null && !jeda) { const d = Math.min(.1, (ms - lalu) / 1000); waktu += d;
+  if (lalu !== null && (!jeda || waktu < 8)) { const d = Math.min(.1, (ms - lalu) / 1000); waktu += d;
     if ($("auto").checked && !jari.size) kam.yaw += d * .42; }
   lalu = ms; gambar(waktu); requestAnimationFrame(putar);
 }

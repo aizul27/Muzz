@@ -19,49 +19,56 @@
             android:id="@+id/melo_top"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="100" />
+            android:layout_weight="299" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="320"
+            android:layout_weight="72"
             android:orientation="horizontal">
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="62"
-                android:orientation="vertical">
-
-                <FrameLayout
-                    android:id="@+id/melo_r0"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1" />
-
-                <FrameLayout
-                    android:id="@+id/melo_r1"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1" />
-
-                <FrameLayout
-                    android:id="@+id/melo_r2"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1" />
-
-                <FrameLayout
-                    android:id="@+id/melo_r3"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1" />
-            </LinearLayout>
 
             <FrameLayout
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="38" />
+                android:layout_weight="74" />
+
+            <FrameLayout
+                android:id="@+id/melo_play"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="72" />
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="28" />
+
+            <FrameLayout
+                android:id="@+id/melo_pause"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="72" />
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="28" />
+
+            <FrameLayout
+                android:id="@+id/melo_next"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="72" />
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="654" />
         </LinearLayout>
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="69" />
     </LinearLayout>
 </FrameLayout>

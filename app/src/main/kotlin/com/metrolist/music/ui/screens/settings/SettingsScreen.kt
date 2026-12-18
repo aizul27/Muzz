@@ -175,12 +175,16 @@ fun SettingsScreen(
             getSheen,
         )
 
+        val showFont = remember { androidx.compose.runtime.mutableStateOf(false) }
         val showDiag = remember { androidx.compose.runtime.mutableStateOf(false) }
         val diagTick = remember { androidx.compose.runtime.mutableStateOf(0) }
         GlassSection(
             sPlayer,
             listOf(
                 GlassItem(R.drawable.play, tPlayer) { navController.navigate("settings/player") },
+                GlassItem(R.drawable.palette, "Font estetik", "Font untuk Kolase, Poster Lirik, Buket, Island") {
+                    showFont.value = true
+                },
                 GlassItem(R.drawable.history, "Diagnosa pemutaran", "Waktu tiap tahap saat lagu disiapkan") {
                     showDiag.value = true
                 },
@@ -250,6 +254,7 @@ fun SettingsScreen(
                     .padding(12.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
+        if (showFont.value) com.metrolist.music.utils.MeloFontDialog { showFont.value = false }
         if (showDiag.value) {
             val rep = diagTick.value.let { com.metrolist.music.utils.MeloflowPlayTrace.report() }
             AlertDialog(
@@ -280,7 +285,10 @@ fun SettingsScreen(
                             "Perangkat lunak ini diberikan tanpa jaminan apa pun, dan Anda boleh " +
                             "membagikannya kembali sesuai ketentuan lisensi tersebut.\n\n" +
                             "Berbasis Metrolist. Hak cipta pada kode Metrolist tetap milik " +
-                            "para pembuat dan kontributornya.",
+                            "para pembuat dan kontributornya.\n\n" +
+                            "Font (Great Vibes, Mrs Saint Delafield, Sacramento, Dancing Script, " +
+                            "Pacifico, Playfair Display, Pixelify Sans, Bebas Neue, Patrick Hand, " +
+                            "Fredoka) berlisensi SIL Open Font License 1.1 dari para pembuatnya.",
                     )
                 },
             )

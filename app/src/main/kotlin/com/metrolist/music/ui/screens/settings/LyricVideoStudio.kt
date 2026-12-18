@@ -100,6 +100,7 @@ fun LyricVideoStudio(
     vm: LyricVideoViewModel = hiltViewModel(),
 ) {
     val ctx = LocalContext.current
+    val fontKey = com.metrolist.music.utils.rememberMeloFontKey()
     var query by remember { mutableStateOf("") }
     var preview by remember { mutableStateOf<Bitmap?>(null) }
     var cropIdx by remember { mutableIntStateOf(-1) }
@@ -114,7 +115,7 @@ fun LyricVideoStudio(
     }
 
     val cropSnapshot = vm.crops.toList()
-    LaunchedEffect(vm.photos.size, vm.song, vm.startLine, vm.durationSec, vm.template, vm.look, vm.cover, cropSnapshot) {
+    LaunchedEffect(fontKey, vm.photos.size, vm.song, vm.startLine, vm.durationSec, vm.template, vm.look, vm.cover, cropSnapshot) {
         if (vm.photos.isEmpty()) {
             preview = null
             return@LaunchedEffect

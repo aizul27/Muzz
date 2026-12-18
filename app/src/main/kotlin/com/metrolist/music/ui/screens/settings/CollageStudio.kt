@@ -95,6 +95,7 @@ fun CollageStudio(navController: NavController) {
     var mTitle by remember { mutableStateOf("") }
     var mArtist by remember { mutableStateOf("") }
     var mCover by remember { mutableStateOf<Bitmap?>(null) }
+    val fontKey = com.metrolist.music.utils.rememberMeloFontKey()
     val pc = LocalPlayerConnection.current
     var seed by remember { mutableLongStateOf(7L) }
     var blur by remember { mutableFloatStateOf(0f) }
@@ -129,7 +130,7 @@ fun CollageStudio(navController: NavController) {
             }
         }
 
-    LaunchedEffect(photos, seed, blur, dark, name, showClock, musicStyle, notes, mTitle, mArtist, mCover) {
+    LaunchedEffect(fontKey, photos, seed, blur, dark, name, showClock, musicStyle, notes, mTitle, mArtist, mCover) {
         delay(150)
         preview =
             withContext(Dispatchers.Default) {

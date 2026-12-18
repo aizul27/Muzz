@@ -27,7 +27,7 @@ object MeloCardRenderer {
     const val MAX_SONGS = 10
 
     // kartu menyisakan ruang transparan di sekelilingnya supaya foto bisa keluar dari tepi
-    private val CARD = RectF(24f, 70f, 976f, 416f)
+    val CARD = RectF(24f, 70f, 976f, 416f)
 
     class SongArt(
         val title: String,
@@ -196,6 +196,68 @@ object MeloCardRenderer {
         c.scale(sc, sc)
         c.drawBitmap(b, -b.width / 2f, -b.height / 2f, layerPaint)
         c.restore()
+    }
+
+
+    /** Latar poster: gradasi dua warna, boleh ditambah foto. */
+    class PosterBg(
+        val top: Int,
+        val bottom: Int,
+        val photo: Bitmap?,
+    )
+
+    /** Menggambar seluruh poster: latar, semua kartu tersusun ke bawah, lalu elemen hiasan. */
+    fun drawPoster(
+        c: Canvas,
+        bg: PosterBg?,
+        bases: List<Bitmap?>,
+        layers: List<Layer>,
+    ) {
+        val total = max(1, bases.size) * H.toFloat()
+        if (bg != null) {
+            c.drawRect(
+                0f, 0f, W.toFloat(), total,
+                Paint().apply { shader = LinearGradient(0f, 0f, 0f, total, bg.top, bg.bottom, Shader.TileMode.CLAMP) },
+            )
+            bg.photo?.let { ph ->
+                val sc = max(W / ph.width.toFloat(), total / ph.height.toFloat())
+                val dw = ph.width * sc
+                val dh = ph.height * sc
+                val l = (W - dw) / 2f
+                val t = (total - dh) / 2f
+                c.drawBitmap(ph, null, RectF(l, t, l + dw, t + dh), Paint(Paint.FILTER_BITMAP_FLAG))
+            }
+        }
+        bases.forEachIndexed { i, b -> if (b != null) c.drawBitmap(b, 0f, i * H.toFloat(), null) }
+        layers.forEach { drawLayer(c, it) }
+    }
+
+    /** Poster utuh untuk diunduh (digambar dengan skala [scale] supaya tajam). */
+    fun composePoster(
+        bg: PosterBg?,
+        bases: List<Bitmap?>,
+        layers: List<Layer>,
+        scale: Float = 2f,
+    ): Bitmap {
+        val total = max(1, bases.size) * H
+        val out = Bitmap.createBitmap((W * scale).toInt(), (total * scale).toInt(), Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        c.scale(scale, scale)
+        drawPoster(c, bg, bases, layers)
+        return out
+    }
+
+    /** Satu kartu untuk widget: potongan poster di barisnya, tanpa latar poster (transparan di luar kartu). */
+    fun composeSlot(
+        base: Bitmap,
+        layers: List<Layer>,
+        slot: Int,
+    ): Bitmap {
+        val out = base.copy(Bitmap.Config.ARGB_8888, true)
+        val c = Canvas(out)
+        c.translate(0f, -slot * H.toFloat())
+        layers.forEach { drawLayer(c, it) }
+        return out
     }
 
     /** Hasil akhir: kartu + elemen hiasan (boleh keluar dari tepi kartu), dipakai widget dan unduhan. */

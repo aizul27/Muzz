@@ -31,16 +31,16 @@ object MeloBgRemover {
                                 val out = applyMask(src, mask.buffer, mask.width, mask.height)
                                 if (out == null) Result(null, "Orang tidak terdeteksi di foto") else Result(out, null)
                             } catch (t: Throwable) {
-                                Result(null, "Olah mask gagal: ${t.javaClass.simpleName} ${t.message}")
+                                Result(null, "Olah mask gagal: " + t.stackTraceToString().take(900))
                             }
                         segmenter.close()
                         if (cont.isActive) cont.resume(res)
                     }.addOnFailureListener { e ->
                         segmenter.close()
-                        if (cont.isActive) cont.resume(Result(null, "Model gagal: ${e.javaClass.simpleName} ${e.message}"))
+                        if (cont.isActive) cont.resume(Result(null, "Model gagal: " + e.stackTraceToString().take(900)))
                     }
             } catch (t: Throwable) {
-                if (cont.isActive) cont.resume(Result(null, "Mulai gagal: ${t.javaClass.simpleName} ${t.message}"))
+                if (cont.isActive) cont.resume(Result(null, "Mulai gagal: " + t.stackTraceToString().take(900)))
             }
         }
 

@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -118,15 +119,29 @@ private fun hitLayer(layers: List<Layer>, x: Float, y: Float): Int? {
     return null
 }
 
+private class BgPreset(val name: String, val top: Int, val bottom: Int)
+
+private val BG_PRESETS =
+    listOf(
+        BgPreset("Denim", 0xFFC3D5E6.toInt(), 0xFF9DB4CC.toInt()),
+        BgPreset("Cokelat", 0xFFC9A087.toInt(), 0xFF8B6249.toInt()),
+        BgPreset("Krem", 0xFFF3E6D3.toInt(), 0xFFD9BFA0.toInt()),
+        BgPreset("Merah muda", 0xFFF6C9D8.toInt(), 0xFFE79DB8.toInt()),
+        BgPreset("Hijau", 0xFFCFE3C8.toInt(), 0xFF9CBF93.toInt()),
+        BgPreset("Malam", 0xFF1B1B2F.toInt(), 0xFF0B0B14.toInt()),
+    )
+
 @Composable
-private fun CardPreview(
-    base: Bitmap?,
+private fun PosterPreview(
+    bg: MeloCardRenderer.PosterBg,
+    bases: List<Bitmap?>,
     layers: androidx.compose.runtime.snapshots.SnapshotStateList<Layer>,
     selectedLayer: Int,
-    highlighted: Boolean,
-    onTouch: () -> Unit,
+    currentSlot: Int,
+    onSlot: (Int) -> Unit,
     onSelectLayer: (Int) -> Unit,
 ) {
+    val n = max(1, bases.size)
     val outlineP = remember {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
@@ -138,17 +153,16 @@ private fun CardPreview(
     Canvas(
         Modifier
             .fillMaxWidth()
-            .aspectRatio(MeloCardRenderer.W / MeloCardRenderer.H.toFloat())
-            .background(
-                if (highlighted) androidx.compose.ui.graphics.Color(0xFF33334A) else androidx.compose.ui.graphics.Color(0xFF222222),
-                RoundedCornerShape(24.dp),
-            )
-            .pointerInput(layers) {
+            .aspectRatio(MeloCardRenderer.W / (n * MeloCardRenderer.H).toFloat())
+            .clip(RoundedCornerShape(20.dp))
+            .pointerInput(layers, n) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    onTouch()
                     val k = size.width / MeloCardRenderer.W.toFloat()
-                    val hit = hitLayer(layers, down.position.x / k, down.position.y / k)
+                    val px = down.position.x / k
+                    val py = down.position.y / k
+                    onSlot((py / MeloCardRenderer.H).toInt().coerceIn(0, n - 1))
+                    val hit = hitLayer(layers, px, py)
                     if (hit == null) {
                         onSelectLayer(-1)
                         return@awaitEachGesture
@@ -168,7 +182,7 @@ private fun CardPreview(
                                 l.copy(
                                     cx = l.cx + pan.x / k,
                                     cy = l.cy + pan.y / k,
-                                    size = (l.size * zoom).coerceIn(40f, 900f),
+                                    size = (l.size * zoom).coerceIn(40f, 1400f),
                                     rot = l.rot + rot,
                                 )
                         }
@@ -179,22 +193,25 @@ private fun CardPreview(
     ) {
         val k = size.width / MeloCardRenderer.W.toFloat()
         drawIntoCanvas { cv ->
-            val n: AndroidCanvas = cv.nativeCanvas
-            n.save()
-            n.scale(k, k)
-            base?.let { n.drawBitmap(it, 0f, 0f, null) }
-            layers.forEach { MeloCardRenderer.drawLayer(n, it) }
+            val c: AndroidCanvas = cv.nativeCanvas
+            c.save()
+            c.scale(k, k)
+            MeloCardRenderer.drawPoster(c, bg, bases, layers)
+            // kartu yang sedang dipilih untuk widget
+            val r = MeloCardRenderer.CARD
+            val dy = currentSlot * MeloCardRenderer.H.toFloat()
+            c.drawRoundRect(r.left, r.top + dy, r.right, r.bottom + dy, 56f, 56f, outlineP)
             layers.firstOrNull { it.id == selectedLayer }?.let { l ->
                 val bw = l.bmp.width
                 val bh = l.bmp.height
                 val sc = l.size / max(bw, bh)
-                n.save()
-                n.translate(l.cx, l.cy)
-                n.rotate(l.rot)
-                n.drawRect(-bw * sc / 2f, -bh * sc / 2f, bw * sc / 2f, bh * sc / 2f, outlineP)
-                n.restore()
+                c.save()
+                c.translate(l.cx, l.cy)
+                c.rotate(l.rot)
+                c.drawRect(-bw * sc / 2f, -bh * sc / 2f, bw * sc / 2f, bh * sc / 2f, outlineP)
+                c.restore()
             }
-            n.restore()
+            c.restore()
         }
     }
 }
@@ -215,18 +232,17 @@ private fun WidgetStudio(
     var coverTick by remember { mutableIntStateOf(0) }
     var blur by remember { mutableStateOf(40f) }
     val bases = remember { mutableStateMapOf<String, Bitmap>() }
-    val layersMap =
-        remember {
-            mutableStateMapOf<String, androidx.compose.runtime.snapshots.SnapshotStateList<Layer>>().also { m ->
-                selected.forEach { m[it] = mutableStateListOf() }
-            }
-        }
-    var current by remember { mutableStateOf(selected.firstOrNull()) }
-    val emptyLayers = remember { mutableStateListOf<Layer>() }
-    val layers = current?.let { layersMap[it] } ?: emptyLayers
+    val layers = remember { mutableStateListOf<Layer>() }
+    var currentSlot by remember { mutableIntStateOf(0) }
     var selectedLayer by remember { mutableIntStateOf(-1) }
     var nextId by remember { mutableIntStateOf(1) }
     var busy by remember { mutableStateOf(false) }
+    var bgIndex by remember { mutableIntStateOf(0) }
+    var bgPhoto by remember { mutableStateOf<Bitmap?>(null) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    val slotId = selected.getOrNull(currentSlot.coerceIn(0, max(0, selected.size - 1)))
+    val bg = remember(bgIndex, bgPhoto) { MeloCardRenderer.PosterBg(BG_PRESETS[bgIndex].top, BG_PRESETS[bgIndex].bottom, bgPhoto) }
 
     // muat sampul lagu yang dipilih
     LaunchedEffect(selected.toList()) {
@@ -261,23 +277,16 @@ private fun WidgetStudio(
         }
     }
 
-    // gambar akhir satu kartu (kartu + elemen hiasannya)
-    suspend fun buildCard(id: String): Bitmap? {
-        val song = songs.firstOrNull { it.id == id } ?: return null
-        return withContext(Dispatchers.Default) {
-            val b = MeloCardRenderer.renderBase(ctx, MeloCardRenderer.SongArt(song.title, song.artist, covers[id]), blur.toInt())
-            MeloCardRenderer.compose(b, layersMap[id]?.toList().orEmpty())
-        }
-    }
+    fun baseList(): List<Bitmap?> = selected.toList().map { bases[it] }
 
-    fun addLayer(bmp: Bitmap, size: Float, cx: Float = 800f, cy: Float = 220f) {
-        layers.add(Layer(nextId++, bmp, cx, cy, size))
+    fun addLayer(bmp: Bitmap, size: Float, cx: Float = 800f, dy: Float = 220f) {
+        layers.add(Layer(nextId++, bmp, cx, currentSlot * MeloCardRenderer.H + dy, size))
         selectedLayer = layers.last().id
     }
 
     val photoPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-            if (uri != null && current != null) {
+            if (uri != null) {
                 scope.launch {
                     busy = true
                     val src = withContext(Dispatchers.IO) { MeloflowCollage.decode(ctx, uri, 1100) }
@@ -286,7 +295,7 @@ private fun WidgetStudio(
                     } else {
                         val res = MeloBgRemover.cutout(src)
                         if (res.bmp == null) {
-                            Toast.makeText(ctx, "Hapus latar gagal (${res.error}). Foto dipakai apa adanya.", Toast.LENGTH_LONG).show()
+                            errorText = res.error
                             addLayer(src, 420f)
                         } else {
                             addLayer(res.bmp, 420f)
@@ -298,57 +307,95 @@ private fun WidgetStudio(
         }
     val stickerPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-            if (uri != null && current != null) {
+            if (uri != null) {
                 scope.launch {
                     val b = withContext(Dispatchers.IO) { MeloflowCollage.decode(ctx, uri, 700) }
                     if (b != null) addLayer(b, 200f) else Toast.makeText(ctx, "Gambar tidak bisa dibaca", Toast.LENGTH_SHORT).show()
                 }
             }
         }
+    val bgPicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) {
+                scope.launch {
+                    val b = withContext(Dispatchers.IO) { MeloflowCollage.decode(ctx, uri, 1400) }
+                    if (b != null) bgPhoto = b else Toast.makeText(ctx, "Foto tidak bisa dibaca", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
 
     fun addWidget() {
-        val id = current ?: return
+        val id = slotId ?: return
+        val base = bases[id] ?: return
+        val slot = selected.indexOf(id)
         scope.launch {
             busy = true
-            val bmp = buildCard(id)
-            if (bmp != null) {
-                withContext(Dispatchers.IO) { MeloCardStore.save(ctx, id, bmp) }
-                val mgr = AppWidgetManager.getInstance(ctx)
-                val cn = ComponentName(ctx, MeloCardWidgetReceiver::class.java)
-                if (MeloCardWidget.hasWidgetFor(ctx, id)) {
-                    MeloCardWidget.refreshKey(ctx, id)
-                    Toast.makeText(ctx, "Widget lagu ini di layar utama sudah diperbarui", Toast.LENGTH_LONG).show()
-                } else if (mgr.isRequestPinAppWidgetSupported) {
-                    MeloCardStore.setPending(ctx, id)
-                    mgr.requestPinAppWidget(cn, null, null)
-                } else {
-                    Toast.makeText(
-                        ctx,
-                        "Tekan lama layar utama, pilih Widget, lalu cari Meloflow Kartu",
-                        Toast.LENGTH_LONG,
-                    ).show()
-                }
+            val bmp = withContext(Dispatchers.Default) { MeloCardRenderer.composeSlot(base, layers.toList(), slot) }
+            withContext(Dispatchers.IO) { MeloCardStore.save(ctx, id, bmp) }
+            val mgr = AppWidgetManager.getInstance(ctx)
+            val cn = ComponentName(ctx, MeloCardWidgetReceiver::class.java)
+            if (MeloCardWidget.hasWidgetFor(ctx, id)) {
+                MeloCardWidget.refreshKey(ctx, id)
+                Toast.makeText(ctx, "Widget lagu ini di layar utama sudah diperbarui", Toast.LENGTH_LONG).show()
+            } else if (mgr.isRequestPinAppWidgetSupported) {
+                MeloCardStore.setPending(ctx, id)
+                mgr.requestPinAppWidget(cn, null, null)
+            } else {
+                Toast.makeText(ctx, "Tekan lama layar utama, pilih Widget, lalu cari Meloflow Kartu", Toast.LENGTH_LONG).show()
             }
             busy = false
         }
     }
 
-    fun download(ids: List<String>) {
+    fun downloadPoster() {
         scope.launch {
             busy = true
-            var ok = 0
-            ids.forEach { id ->
-                val bmp = buildCard(id)
-                val name = songs.firstOrNull { it.id == id }?.title ?: id
-                if (bmp != null && withContext(Dispatchers.IO) { MeloCardStore.saveToGallery(ctx, bmp, name) }) ok++
-            }
+            val list = baseList()
+            val ok =
+                withContext(Dispatchers.Default) {
+                    val bmp = MeloCardRenderer.composePoster(bg, list, layers.toList(), 2f)
+                    MeloCardStore.saveToGallery(ctx, bmp, "Poster")
+                }
             Toast.makeText(
                 ctx,
-                if (ok > 0) "$ok gambar tersimpan di Galeri (Pictures/Meloflow)" else "Gagal menyimpan (perlu Android 10 ke atas)",
+                if (ok) "Poster tersimpan di Galeri (Pictures/Meloflow)" else "Gagal menyimpan (perlu Android 10 ke atas)",
                 Toast.LENGTH_LONG,
             ).show()
             busy = false
         }
+    }
+
+    fun downloadCards() {
+        scope.launch {
+            busy = true
+            var ok = 0
+            selected.toList().forEachIndexed { i, id ->
+                val base = bases[id] ?: return@forEachIndexed
+                val bmp = withContext(Dispatchers.Default) { MeloCardRenderer.composeSlot(base, layers.toList(), i) }
+                val name = songs.firstOrNull { it.id == id }?.title ?: id
+                if (withContext(Dispatchers.IO) { MeloCardStore.saveToGallery(ctx, bmp, name) }) ok++
+            }
+            Toast.makeText(
+                ctx,
+                if (ok > 0) "$ok kartu tersimpan di Galeri (Pictures/Meloflow)" else "Gagal menyimpan (perlu Android 10 ke atas)",
+                Toast.LENGTH_LONG,
+            ).show()
+            busy = false
+        }
+    }
+
+    if (errorText != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { errorText = null },
+            confirmButton = { TextButton(onClick = { errorText = null }) { Text("Tutup") } },
+            title = { Text("Hapus latar gagal") },
+            text = {
+                Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    Text("Foto dipakai apa adanya. Detail untuk dikirim ke pembuat:", style = MaterialTheme.typography.bodySmall)
+                    Text(errorText.orEmpty(), style = MaterialTheme.typography.bodySmall)
+                }
+            },
+        )
     }
 
     Scaffold(
@@ -362,23 +409,23 @@ private fun WidgetStudio(
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { addWidget() },
-                    enabled = !busy && current != null && bases[current] != null,
+                    enabled = !busy && slotId != null && bases[slotId] != null,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    val t = songs.firstOrNull { it.id == current }?.title.orEmpty()
+                    val t = songs.firstOrNull { it.id == slotId }?.title.orEmpty()
                     Text(if (busy) "Memproses..." else "Tambahkan ke Widget: ${t.take(24)}")
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
-                        onClick = { current?.let { download(listOf(it)) } },
-                        enabled = !busy && current != null,
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Unduh kartu ini") }
-                    OutlinedButton(
-                        onClick = { download(selected.toList()) },
+                        onClick = { downloadPoster() },
                         enabled = !busy && selected.isNotEmpty(),
                         modifier = Modifier.weight(1f),
-                    ) { Text("Unduh semua (${selected.size})") }
+                    ) { Text("Unduh poster") }
+                    OutlinedButton(
+                        onClick = { downloadCards() },
+                        enabled = !busy && selected.isNotEmpty(),
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Unduh tiap kartu") }
                 }
             }
         },
@@ -389,99 +436,103 @@ private fun WidgetStudio(
         ) {
             item {
                 Text(
-                    if (playlistTitle.isBlank()) "Pilih lagu untuk dijadikan widget" else "Playlist: $playlistTitle",
+                    if (playlistTitle.isBlank()) "Poster widget" else "Playlist: $playlistTitle",
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
-                    "Ketuk sebuah kartu untuk menyuntingnya. Geser, cubit, dan putar dengan dua jari untuk mengatur elemen.",
+                    "Semua lagu tersusun dalam satu poster. Ketuk sebuah kartu untuk memilihnya (garis putus-putus), lalu tekan Tambahkan ke Widget. Geser, cubit, dan putar elemen dengan jari.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
-            // semua kartu tersusun ke bawah
-            items(selected.toList(), key = { "card_$it" }) { id ->
-                val isCur = id == current
-                val list = layersMap[id] ?: emptyLayers
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CardPreview(
-                        base = bases[id],
-                        layers = list,
-                        selectedLayer = if (isCur) selectedLayer else -1,
-                        highlighted = isCur,
-                        onTouch = {
-                            if (current != id) {
-                                current = id
-                                selectedLayer = -1
-                            }
-                        },
-                        onSelectLayer = { selectedLayer = it },
-                    )
-                    if (isCur) {
-                        val cur = layers.firstOrNull { it.id == selectedLayer }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { photoPicker.launch("image/*") }, enabled = !busy) { Text("Foto (latar dihapus)") }
-                            OutlinedButton(onClick = { stickerPicker.launch("image/*") }) { Text("Stiker sendiri") }
-                        }
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(MeloStickers.names) { name ->
-                                val b = remember(name) { MeloStickers.get(name) }
-                                Image(
-                                    bitmap = b.asImageBitmap(),
-                                    contentDescription = name,
-                                    contentScale = ContentScale.Fit,
-                                    modifier =
-                                        Modifier
-                                            .size(52.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(androidx.compose.ui.graphics.Color(0x22888888))
-                                            .clickable { addLayer(b, 150f, 540f, 220f) }
-                                            .padding(6.dp),
-                                )
-                            }
-                        }
-                        if (cur != null) {
-                            Text("Ukuran", style = MaterialTheme.typography.labelMedium)
-                            Slider(
-                                value = cur.size,
-                                onValueChange = { v ->
-                                    val i = layers.indexOfFirst { it.id == selectedLayer }
-                                    if (i >= 0) layers[i] = layers[i].copy(size = v)
-                                },
-                                valueRange = 40f..900f,
-                            )
-                            Text("Putar", style = MaterialTheme.typography.labelMedium)
-                            Slider(
-                                value = cur.rot.coerceIn(-180f, 180f),
-                                onValueChange = { v ->
-                                    val i = layers.indexOfFirst { it.id == selectedLayer }
-                                    if (i >= 0) layers[i] = layers[i].copy(rot = v)
-                                },
-                                valueRange = -180f..180f,
-                            )
-                            OutlinedButton(onClick = {
-                                layers.removeAll { it.id == selectedLayer }
-                                selectedLayer = -1
-                            }) { Text("Hapus elemen ini") }
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                val src = layers.toList()
-                                selected.forEach { sid ->
-                                    if (sid != current) layersMap[sid] = mutableStateListOf<Layer>().also { l -> l.addAll(src) }
-                                }
-                                Toast.makeText(ctx, "Elemen disalin ke semua kartu", Toast.LENGTH_SHORT).show()
-                            },
-                            enabled = layers.isNotEmpty() && selected.size > 1,
-                        ) { Text("Pakai elemen ini di semua kartu") }
+            item {
+                PosterPreview(
+                    bg = bg,
+                    bases = baseList(),
+                    layers = layers,
+                    selectedLayer = selectedLayer,
+                    currentSlot = currentSlot.coerceIn(0, max(0, selected.size - 1)),
+                    onSlot = { currentSlot = it },
+                    onSelectLayer = { selectedLayer = it },
+                )
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { photoPicker.launch("image/*") }, enabled = !busy) { Text("Foto (latar dihapus)") }
+                    OutlinedButton(onClick = { stickerPicker.launch("image/*") }) { Text("Stiker sendiri") }
+                }
+            }
+            item {
+                Text("Stiker", style = MaterialTheme.typography.labelMedium)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(MeloStickers.names) { name ->
+                        val b = remember(name) { MeloStickers.get(name) }
+                        Image(
+                            bitmap = b.asImageBitmap(),
+                            contentDescription = name,
+                            contentScale = ContentScale.Fit,
+                            modifier =
+                                Modifier
+                                    .size(52.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(androidx.compose.ui.graphics.Color(0x22888888))
+                                    .clickable { addLayer(b, 150f, 540f, 220f) }
+                                    .padding(6.dp),
+                        )
                     }
                 }
             }
             item {
-                Text("Blur latar", style = MaterialTheme.typography.labelMedium)
+                val cur = layers.firstOrNull { it.id == selectedLayer }
+                if (cur != null) {
+                    Column {
+                        Text("Ukuran elemen terpilih", style = MaterialTheme.typography.labelMedium)
+                        Slider(
+                            value = cur.size.coerceIn(40f, 1400f),
+                            onValueChange = { v ->
+                                val i = layers.indexOfFirst { it.id == selectedLayer }
+                                if (i >= 0) layers[i] = layers[i].copy(size = v)
+                            },
+                            valueRange = 40f..1400f,
+                        )
+                        Text("Putar", style = MaterialTheme.typography.labelMedium)
+                        Slider(
+                            value = cur.rot.coerceIn(-180f, 180f),
+                            onValueChange = { v ->
+                                val i = layers.indexOfFirst { it.id == selectedLayer }
+                                if (i >= 0) layers[i] = layers[i].copy(rot = v)
+                            },
+                            valueRange = -180f..180f,
+                        )
+                        OutlinedButton(onClick = {
+                            layers.removeAll { it.id == selectedLayer }
+                            selectedLayer = -1
+                        }) { Text("Hapus elemen ini") }
+                    }
+                }
+            }
+            item {
+                Text("Latar poster", style = MaterialTheme.typography.labelMedium)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(BG_PRESETS.indices.toList()) { i ->
+                        androidx.compose.material3.FilterChip(
+                            selected = bgIndex == i,
+                            onClick = { bgIndex = i },
+                            label = { Text(BG_PRESETS[i].name) },
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    OutlinedButton(onClick = { bgPicker.launch("image/*") }) { Text("Foto latar") }
+                    if (bgPhoto != null) OutlinedButton(onClick = { bgPhoto = null }) { Text("Hapus foto latar") }
+                }
+            }
+            item {
+                Text("Blur latar kartu", style = MaterialTheme.typography.labelMedium)
                 Slider(value = blur, onValueChange = { blur = it }, valueRange = 0f..100f)
             }
             item {
                 Text(
-                    "Pilih lagu (${selected.size}/${MeloCardRenderer.MAX_SONGS}). Tiap lagu menjadi satu kartu widget.",
+                    "Pilih lagu (${selected.size}/${MeloCardRenderer.MAX_SONGS}). Tiap lagu menjadi satu kartu di poster.",
                     style = MaterialTheme.typography.titleSmall,
                 )
             }
@@ -492,12 +543,9 @@ private fun WidgetStudio(
                         .fillMaxWidth()
                         .clickable {
                             if (on) {
-                                selected.remove(s.id)
-                                if (current == s.id) current = selected.firstOrNull()
+                                if (selected.size > 1) selected.remove(s.id)
                             } else if (selected.size < MeloCardRenderer.MAX_SONGS) {
                                 selected.add(s.id)
-                                if (layersMap[s.id] == null) layersMap[s.id] = mutableStateListOf()
-                                if (current == null) current = s.id
                             } else {
                                 Toast.makeText(ctx, "Maksimal ${MeloCardRenderer.MAX_SONGS} lagu", Toast.LENGTH_SHORT).show()
                             }

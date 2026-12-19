@@ -12,7 +12,9 @@ import androidx.compose.foundation.Indication
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.PointerEvent
@@ -45,7 +47,7 @@ private class WaterFactory(
 
 private class WaterNode(
     private val source: InteractionSource,
-    private val inner: DelegatableNode,
+    private val inner: DelegatableNode?,
 ) : DelegatingNode(),
     DrawModifierNode,
     PointerInputModifierNode {
@@ -56,7 +58,7 @@ private class WaterNode(
     private var downAt = 0L
 
     override fun onAttach() {
-        delegate(inner)
+        inner?.let { delegate(it) }
         coroutineScope.launch {
             source.interactions.collect { i ->
                 when (i) {
@@ -114,4 +116,15 @@ private class WaterNode(
             this@draw.drawContent()
         }
     }
+}
+
+/** Efek air untuk komponen yang tidak memakai indikasi bawaan (mis. bilah navigasi bawah). */
+fun Modifier.waterBend(source: InteractionSource): Modifier = this.then(WaterElement(source))
+
+private data class WaterElement(
+    val source: InteractionSource,
+) : ModifierNodeElement<WaterNode>() {
+    override fun create() = WaterNode(source, null)
+
+    override fun update(node: WaterNode) {}
 }

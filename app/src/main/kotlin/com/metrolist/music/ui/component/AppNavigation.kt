@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import com.metrolist.music.ui.component.muzzGlassSurface
+import com.metrolist.music.ui.theme.waterBend
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.snap
@@ -152,6 +153,7 @@ fun AppNavigationRail(
                     // For search item, click is handled via InteractionSource
                 },
                 interactionSource = interactionSource,
+                modifier = Modifier.waterBend(interactionSource),
                 icon = {
                     Icon(
                         painter = painterResource(id = iconRes),
@@ -300,6 +302,7 @@ fun AppNavigationBar(
                     // For search item, click is handled via InteractionSource
                 },
                 interactionSource = interactionSource,
+                modifier = Modifier.waterBend(interactionSource),
                 icon = {
                     Icon(
                         painter = painterResource(id = iconRes),

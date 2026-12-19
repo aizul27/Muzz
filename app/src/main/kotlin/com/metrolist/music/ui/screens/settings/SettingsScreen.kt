@@ -176,6 +176,7 @@ fun SettingsScreen(
         )
 
         val showFont = remember { androidx.compose.runtime.mutableStateOf(false) }
+        val showHearing = remember { androidx.compose.runtime.mutableStateOf(false) }
         val showDiag = remember { androidx.compose.runtime.mutableStateOf(false) }
         val diagTick = remember { androidx.compose.runtime.mutableStateOf(0) }
         GlassSection(
@@ -184,6 +185,9 @@ fun SettingsScreen(
                 GlassItem(R.drawable.play, tPlayer) { navController.navigate("settings/player") },
                 GlassItem(R.drawable.palette, "Font estetik", "Font untuk Kolase, Poster Lirik, Buket, Island") {
                     showFont.value = true
+                },
+                GlassItem(R.drawable.equalizer, "Alat dengar", "Penguat volume, telinga kiri/kanan, mono, vokal") {
+                    showHearing.value = true
                 },
                 GlassItem(R.drawable.history, "Diagnosa pemutaran", "Waktu tiap tahap saat lagu disiapkan") {
                     showDiag.value = true
@@ -254,6 +258,7 @@ fun SettingsScreen(
                     .padding(12.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
+        if (showHearing.value) com.metrolist.music.ui.menu.MeloHearingDialog(onDismiss = { showHearing.value = false })
         if (showFont.value) com.metrolist.music.utils.MeloFontDialog(onDismiss = { showFont.value = false })
         if (showDiag.value) {
             val rep = diagTick.value.let { com.metrolist.music.utils.MeloflowPlayTrace.report() }

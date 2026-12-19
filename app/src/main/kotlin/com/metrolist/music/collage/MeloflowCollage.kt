@@ -422,7 +422,7 @@ object MeloflowCollage {
         return cur.copy(Bitmap.Config.ARGB_8888, true)
     }
 
-    private fun drawTexts(
+    fun drawTexts(
         c: Canvas,
         w: Int,
         h: Int,

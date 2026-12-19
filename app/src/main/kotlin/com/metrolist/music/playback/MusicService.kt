@@ -4014,6 +4014,7 @@ class MusicService :
                     arrayOf(
                         normalizationProcessor,
                         eqProcessor,
+                        com.metrolist.music.playback.audio.MeloHearingAudioProcessor(this@MusicService),
                         silenceProcessor,
                     ),
                     SilenceSkippingAudioProcessor(2_000_000, 20_000, 256),

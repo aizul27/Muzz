@@ -146,7 +146,13 @@ fun MetrolistTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = appTypography,
-            content = content
+            content = {
+                val baseIndication = androidx.compose.foundation.LocalIndication.current
+                val water = remember(baseIndication) { WaterIndication.wrap(baseIndication) }
+                CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides water) {
+                    content()
+                }
+            }
         )
     }
 }

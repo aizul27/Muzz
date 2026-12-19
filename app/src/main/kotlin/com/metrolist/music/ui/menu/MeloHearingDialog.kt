@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.metrolist.music.playback.audio.MeloHearing
 
 private fun db(v: Float): String = (if (v > 0f) "+" else "") + "%.1f dB".format(v)

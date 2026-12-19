@@ -152,6 +152,7 @@ fun PlayerMenu(
         }
 
     var showLyricFontDialog by rememberSaveable { mutableStateOf(false) }
+    var showHearingDialog by rememberSaveable { mutableStateOf(false) }
     var showChoosePlaylistDialog by rememberSaveable {
         mutableStateOf(false)
     }
@@ -320,6 +321,9 @@ fun PlayerMenu(
     ) {
         item {
             val startingRadioText = stringResource(R.string.starting_radio)
+            if (showHearingDialog) {
+                MeloHearingDialog(onDismiss = { showHearingDialog = false })
+            }
             if (showLyricFontDialog) {
                 com.metrolist.music.utils.MeloFontDialog(onDismiss = { showLyricFontDialog = false }, forLyrics = true)
             }
@@ -396,6 +400,18 @@ fun PlayerMenu(
                             },
                             text = "Font lirik",
                             onClick = { showLyricFontDialog = true },
+                        ),
+                        NewAction(
+                            icon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.equalizer),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(32.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            text = "Alat dengar",
+                            onClick = { showHearingDialog = true },
                         ),
                     ),
                 columns = if (isListenTogetherGuest) 2 else 3,
